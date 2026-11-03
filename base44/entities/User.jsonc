@@ -1,0 +1,22 @@
+{
+  "name": "User",
+  "type": "object",
+  "properties": {
+    "role": {
+      "type": "string",
+      "description": "The role of the user in the ROSE system",
+      "enum": [
+        "coordinator",
+        "community_leader",
+        "researcher"
+      ]
+    },
+    "display_name": {
+      "type": "string",
+      "description": "Display name entered at registration; preferred over the built-in full_name for in-app display since full_name cannot be written from app code"
+    }
+  },
+  "required": [
+    "role"
+  ]
+}

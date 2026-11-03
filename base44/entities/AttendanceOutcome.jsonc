@@ -1,0 +1,76 @@
+{
+  "name": "AttendanceOutcome",
+  "type": "object",
+  "properties": {
+    "event_id": {
+      "type": "string"
+    },
+    "total_arrivals": {
+      "type": "number"
+    },
+    "walk_ins": {
+      "type": "number"
+    },
+    "people_served": {
+      "type": "number"
+    },
+    "unmet_demand": {
+      "type": "number"
+    },
+    "recorded_date": {
+      "type": "string",
+      "format": "date"
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "event_id"
+  ],
+  "rls": {
+    "read": {},
+    "create": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "coordinator"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "coordinator"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "coordinator"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}

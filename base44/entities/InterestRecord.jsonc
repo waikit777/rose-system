@@ -1,0 +1,126 @@
+{
+  "name": "InterestRecord",
+  "type": "object",
+  "properties": {
+    "event_id": {
+      "type": "string"
+    },
+    "community_leader_id": {
+      "type": "string"
+    },
+    "reference_code": {
+      "type": "string",
+      "description": "Coded reference for the record, used instead of personal details"
+    },
+    "interest_level": {
+      "type": "string",
+      "enum": [
+        "high",
+        "medium",
+        "low"
+      ],
+      "default": "medium"
+    },
+    "promotional_reach": {
+      "type": "number",
+      "description": "People reached via promotion, kept separate from confirmed interest"
+    },
+    "confirmed_interest": {
+      "type": "number",
+      "description": "Confirmed interest count; cancelled records do not count as active interest"
+    },
+    "count": {
+      "type": "number"
+    },
+    "notes": {
+      "type": "string"
+    },
+    "recorded_date": {
+      "type": "string",
+      "format": "date"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "Active",
+        "Cancelled",
+        "Corrected",
+        "Possible Duplicate"
+      ],
+      "default": "Active"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "event_id"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "coordinator"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "create": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "coordinator"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "community_leader"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "coordinator"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "coordinator"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}

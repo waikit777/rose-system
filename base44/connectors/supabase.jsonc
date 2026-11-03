@@ -1,0 +1,23 @@
+{
+  "type": "supabase",
+  "scopes": [
+    "auth:read",
+    "auth:write",
+    "database:read",
+    "database:write",
+    "domains:read",
+    "domains:write",
+    "edge_functions:read",
+    "edge_functions:write",
+    "environment:read",
+    "environment:write",
+    "organizations:read",
+    "projects:read",
+    "projects:write",
+    "rest:read",
+    "rest:write",
+    "secrets:read",
+    "secrets:write",
+    "storage:read"
+  ]
+}
