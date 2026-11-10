@@ -8,23 +8,35 @@
 **Module: KV6014 Computing Group Project**  
 **Academic Year: 2026–27**
 
-A web-based outreach, demand planning, registration, attendance, and evaluation platform for community organisations operating with limited staff, equipment, time, and service capacity.
+A web-based outreach, demand planning, registration, attendance, and evaluation platform designed for community organisations operating with limited staff, equipment, time, and service capacity.
 
 </div>
 
 ---
 
-## 📌 Overview
+## 📌 Project Overview
 
 Community outreach organisations often need to promote events while working with limited service capacity.
 
-Too little promotion can result in low attendance, under-used staff and equipment, and wasted capacity. Too much promotion can create overcrowding, longer waiting times, unmet demand, and pressure on limited resources.
+Too little promotion may result in:
 
-ROSE supports the full planning cycle:
+- low attendance
+- under-utilised staff
+- unused equipment
+- wasted service capacity
+
+Too much promotion may result in:
+
+- attendance exceeding capacity
+- longer waiting times
+- unmet demand
+- pressure on limited resources
+
+ROSE supports the complete planning cycle:
 
 > **Outreach → Demand → Capacity → Decision → Attendance → Evaluation**
 
-The platform brings outreach reporting, community interest, attendance forecasting, registration, QR check-in, attendance management, and post-event analysis into one system.
+The platform combines outreach reporting, community interest tracking, attendance forecasting, event registration, QR check-in, attendance monitoring, and post-event analysis in one system.
 
 ---
 
@@ -32,24 +44,25 @@ The platform brings outreach reporting, community interest, attendance forecasti
 
 | Area | Capability |
 |---|---|
-| 📅 **Event Management** | Create and manage events with category, district, venue, capacity, schedule, and event image |
+| 📅 **Event Management** | Create and manage events with category, district, venue, date, capacity, status, and event image |
 | 🖼️ **Event Media** | Upload or AI-generate event cover images |
-| 📋 **Outreach Tasks** | Assign outreach work to Community Leaders and monitor due dates |
+| 📋 **Outreach Tasks** | Assign outreach activities to Community Leaders and monitor due dates |
 | 📝 **Outreach Reporting** | Record outreach channel, activity date, estimated reach, responses, and report status |
 | ☎️ **Assisted Reporting** | Support phone, paper, and assisted-entry workflows |
 | 👍 **Interest Tracking** | Record community interest separately from promotional reach |
-| 📊 **Demand Monitoring** | Review capacity, active interest, missing reports, reporting completeness, and risk |
-| 🤖 **AI Attendance Estimate** | Generate Low, Base, and High attendance estimates from historical event evidence |
-| 🧠 **Explainable AI** | Show confidence, reasoning, capacity risk, and similar events used |
-| 🚩 **Coordinator Decisions** | Record Continue, Increase, Reduce, Pause, or Review Later decisions |
-| 👤 **Resident Accounts** | Browse events, register, manage participation, and display check-in QR |
-| 🔳 **QR Check-in** | Secure attendance check-in using hashed QR tokens |
-| ✋ **Manual Check-in** | Staff fallback for registered participants |
-| 🚶 **Walk-ins** | Record unregistered attendees separately |
-| 📉 **Estimate vs Actual** | Compare expected attendance with actual outcomes |
-| 🔬 **Research Summary** | Privacy-protected aggregate analysis and trends |
-| 👤 **Profile Management** | Display name, profile picture, and optional gender |
-| 🛡️ **Role-Based Access** | Separate permissions for Administrator, Coordinator, Community Leader, Resident, and Researcher |
+| 📊 **Demand Monitoring** | Monitor active interest, reporting completeness, event capacity, and capacity risk |
+| 🤖 **AI Attendance Estimation** | Generate Low, Base, and High attendance estimates using historical event data |
+| 🧠 **Explainable AI** | Show confidence level, reasoning, capacity risk, and supporting historical events |
+| 🚩 **Coordinator Decisions** | Record Continue, Increase, Reduce, Pause, or Review Later outreach decisions |
+| 👤 **Resident Accounts** | Browse available events, register, manage registrations, and display QR codes |
+| 🔳 **QR Check-in** | Secure QR-based attendance check-in |
+| ✋ **Manual Check-in** | Allow authorised staff to manually check in registered participants |
+| 🚶 **Walk-in Management** | Record unregistered attendees separately |
+| 📊 **Attendance Management** | Record arrivals, no-shows, walk-ins, people served, unmet demand, and utilisation |
+| 📉 **Estimate vs Actual** | Compare forecast attendance with actual outcomes |
+| 🔬 **Research Summary** | Provide privacy-protected aggregate analysis |
+| 👤 **Profile Management** | Manage display name, profile image, and optional profile information |
+| 🛡️ **Role-Based Access Control** | Restrict functions according to authenticated user roles |
 
 ---
 
@@ -57,10 +70,10 @@ The platform brings outreach reporting, community interest, attendance forecasti
 
 | Role | Main Responsibilities |
 |---|---|
-| 🛡️ **Administrator** | Manage users, roles, system data, events, attendance, and administrative functions |
+| 🛡️ **Administrator** | Manage users, roles, system data, administrative functions, and selected protected records |
 | 📋 **Coordinator** | Create events, assign outreach tasks, monitor demand, generate estimates, manage attendance, and record decisions |
 | 🤝 **Community Leader** | View assigned outreach tasks and submit outreach reports |
-| 👤 **Resident** | Browse events, register, manage registrations, and present QR code for attendance |
+| 👤 **Resident** | Browse events, register, manage registrations, and present QR codes for attendance |
 | 📊 **Researcher** | View privacy-protected aggregate event and attendance information |
 
 ---
@@ -101,28 +114,28 @@ Research & Performance Analysis
 
 The AI Attendance Estimate feature provides decision support for future events.
 
-Historical comparison can use:
+Historical comparison may consider:
 
 - event title
 - event category
 - district
 - venue type
-- capacity
+- event capacity
 - previous actual attendance
 
-The AI result includes:
+The result includes:
 
 | Output | Description |
 |---|---|
 | **Low Estimate** | Conservative attendance estimate |
 | **Base Estimate** | Most likely attendance estimate |
 | **High Estimate** | Upper-range attendance estimate |
-| **Confidence** | Confidence level for the forecast |
-| **Capacity Risk** | Whether expected demand may exceed capacity |
-| **Reasoning Summary** | Concise explanation of the estimate |
-| **Similar Events Used** | Historical events used as evidence |
+| **Confidence Level** | Confidence of the generated estimate |
+| **Capacity Risk** | Whether expected demand may approach or exceed capacity |
+| **Reasoning Summary** | Explanation supporting the estimate |
+| **Similar Historical Events** | Historical events used as supporting evidence |
 
-> **AI estimates are advisory only.** Final operational decisions remain under the control of the Coordinator.
+> **AI estimates are advisory only.** Final operational decisions remain under the control of authorised staff.
 
 ---
 
@@ -144,14 +157,17 @@ Server Validates Registration
 Attendance Marked as Checked In
 ```
 
-Security protections include:
+### QR Security
+
+The QR attendance workflow includes:
 
 - high-entropy random QR tokens
-- token hashes stored instead of raw tokens
+- hashed token storage
 - duplicate check-in prevention
 - cancelled registration rejection
-- authenticated staff role validation
-- check-in timestamp and staff attribution
+- authenticated staff validation
+- check-in timestamp recording
+- staff attribution
 - manual check-in fallback
 
 The QR code does **not** contain personal information such as email addresses or database IDs.
@@ -159,6 +175,8 @@ The QR code does **not** contain personal information such as email addresses or
 ---
 
 ## 📊 Attendance Calculation
+
+Attendance is derived using server-side logic.
 
 ```text
 Total Checked In
@@ -177,7 +195,7 @@ Difference
 = Actual Attendance - Base Estimate
 ```
 
-Attendance totals are validated server-side rather than trusting values supplied by the browser.
+Attendance totals are validated on the server rather than trusting values supplied directly by the browser.
 
 ---
 
@@ -190,13 +208,13 @@ Attendance totals are validated server-side rather than trusting values supplied
 | 🧭 Routing | React Router |
 | 🎨 Styling | Tailwind CSS |
 | 🧩 UI Components | Radix UI / reusable React components |
-| 💻 Language | JavaScript / TypeScript |
+| 💻 Languages | JavaScript / TypeScript |
 | 🔄 Data Fetching | TanStack Query |
 | ⚙️ Backend Logic | Base44 server-side JavaScript / TypeScript functions |
 | 🗄️ Database | Supabase PostgreSQL |
 | 🔐 Authentication | Base44 application authentication |
 | 🧱 Database Security | Row Level Security and database constraints |
-| 🤖 AI | Perplexity API |
+| 🤖 AI Integration | Perplexity API |
 | 🔳 QR Decoding | Browser camera APIs + local JavaScript QR decoder |
 | 📊 Charts | Recharts |
 | ✅ Validation | Zod + server-side validation |
@@ -222,13 +240,15 @@ Main data areas include:
 - Walk-in Records
 - Attendance Outcomes
 
+The database is accessed through authorised server-side application functions.
+
 ---
 
 ## 🔐 Security & Privacy
 
 ROSE follows a defence-in-depth approach.
 
-### Core controls
+### Core Security Controls
 
 - authenticated user sessions
 - role-based access control
@@ -236,16 +256,19 @@ ROSE follows a defence-in-depth approach.
 - Supabase Row Level Security
 - server-side input validation
 - hashed QR tokens
-- duplicate registration and check-in protection
+- duplicate registration prevention
+- duplicate check-in prevention
 - soft deletion for selected operational records
 - audit/history preservation
 - protected API credentials
 - minimal personal data collection
 - aggregate-only Researcher access
 
-Sensitive authorization decisions are performed on the server rather than trusting role or identity information supplied by the browser.
+Sensitive authorisation decisions are performed on the server rather than trusting identity or role information supplied by the browser.
 
-### AI privacy
+---
+
+## 🧠 AI Security & Privacy
 
 The AI attendance-estimation feature uses event-level information only.
 
@@ -260,7 +283,9 @@ The AI service should not receive:
 
 API credentials are stored as server-side secrets and must never be committed to GitHub.
 
-### File and image storage
+---
+
+## 🖼️ File & Image Storage
 
 The system supports:
 
@@ -268,30 +293,71 @@ The system supports:
 - event cover images
 - AI-generated event images
 
-Only secure file references or URLs should be stored in application records. Raw binary or Base64 image data should not be stored directly inside normal database rows.
+Application records store secure file references or URLs rather than raw image binaries or Base64 image data.
 
 ---
 
-# 🚀 Local Development
+# 🌐 Live Demonstration
+
+A deployed version of the ROSE Outreach & Demand Planning System is available for authorised assessment and demonstration.
+
+## Production Website
+
+```text
+https://rose-reach-flow.base44.app
+```
+
+The live application uses the configured production backend and Supabase PostgreSQL database.
+
+---
+
+## 🔑 Demo Accounts
+
+Demonstration usernames and passwords are **not published in this public GitHub repository**.
+
+Assessment credentials are provided privately to authorised supervisors and markers through the university submission package.
+
+Demo roles may include:
+
+- Administrator
+- Coordinator
+- Community Leader
+- Resident
+- Researcher
+
+> 🔐 Demo credentials are intended for assessment purposes only.
+
+Production hosting credentials, Base44 workspace credentials, Supabase administration credentials, and API secrets are never provided to assessors.
+
+---
+
+# 🚀 Source Code & Development
+
+## Public Repository Notice
+
+This GitHub repository contains the source code for the ROSE Outreach & Demand Planning System.
+
+The repository is intended for:
+
+- academic assessment
+- source-code review
+- contribution and commit-history review
+- frontend development
+- quality-assurance inspection
+- architecture review
+- implementation review
+
+The public repository does **not** provide access to the production backend or live database.
+
+---
 
 ## ✅ Prerequisites
 
-Install the following tools:
+For source-code review and frontend development, install:
 
 - **Node.js 20 or later**
 - **npm**
 - **Git**
-- **Deno**
-- **Base44 CLI**
-- authorised access to the existing ROSE Base44 application
-
-Install the Base44 CLI:
-
-```bash
-npm install -g base44@latest
-```
-
-Deno is required by the Base44 local backend runtime.
 
 ---
 
@@ -302,7 +368,7 @@ git clone https://github.com/waikit777/rose-system.git
 cd rose-system
 ```
 
-Install dependencies:
+Install project dependencies:
 
 ```bash
 npm install
@@ -310,55 +376,13 @@ npm install
 
 ---
 
-## 2️⃣ Login and Link the Existing ROSE Application
+## 2️⃣ Run the Frontend Locally
 
-Authenticate:
-
-```bash
-base44 login
-```
-
-Then link the repository:
+Start the Vite development server:
 
 ```bash
-base44 link
+npm run dev
 ```
-
-When prompted, choose:
-
-```text
-Link an existing project
-```
-
-and select:
-
-```text
-ROSE Outreach & Demand Planning System
-```
-
-> **Do not create a new Base44 project for normal ROSE development.**
-
-The link process creates:
-
-```text
-base44/.app.jsonc
-```
-
-This file stores the local application reference and is intentionally excluded from Git.
-
----
-
-## 3️⃣ Recommended Full-System Testing
-
-For the current ROSE architecture, use:
-
-```bash
-base44 dev --remote
-```
-
-This runs the frontend locally while connecting to the configured hosted ROSE backend.
-
-This mode is recommended because several ROSE backend functions depend on hosted Supabase integration and service-role access that are not fully reproduced by the local Base44 runtime.
 
 The frontend is normally available at:
 
@@ -366,52 +390,67 @@ The frontend is normally available at:
 http://localhost:5173
 ```
 
-> ⚠️ **Production data warning:** `base44 dev --remote` connects to the hosted backend. Create, update, and delete operations may affect live application data. Use test accounts and demo data whenever possible.
+This command starts the **frontend only**.
+
+The public repository does not contain:
+
+- production Base44 application configuration
+- production backend credentials
+- production database credentials
+- Supabase service-role credentials
+- API secrets
+- authentication tokens
+
+Therefore, backend-dependent functionality may not operate in a standalone public clone.
+
+This includes functions such as:
+
+- production authentication
+- event database operations
+- attendance management
+- AI attendance estimation
+- production profile synchronisation
+- other hosted backend operations
 
 ---
 
-## 4️⃣ Local Backend Development
+## 3️⃣ Build the Project
 
-Base44 also supports:
+To verify that the source compiles successfully:
 
 ```bash
-base44 dev
+npm run build
 ```
 
-This starts:
-
-- the local Base44 backend
-- local server-side functions
-- the Vite frontend
-
-However, some ROSE functions depend on hosted Supabase connector/service-role access.
-
-In the current project configuration, those functions may return:
+The generated frontend build is stored in:
 
 ```text
-403: This endpoint is only accessible to service tokens
+dist/
 ```
 
-when using the fully local backend.
-
-For this reason:
-
-- `base44 dev` is useful for frontend and local-function development
-- `base44 dev --remote` is recommended for end-to-end testing of the current ROSE system
+A standalone build does not automatically connect to the ROSE production backend.
 
 ---
 
-## ⚠️ Frontend-Only Development
+## 🧪 Development Checks
 
-Running:
+Run lint checks:
 
 ```bash
-npm run dev
+npm run lint
 ```
 
-starts only the Vite frontend.
+Run JavaScript / TypeScript type checks:
 
-It does not provide the complete backend environment required by ROSE and should not be used for full end-to-end testing.
+```bash
+npm run typecheck
+```
+
+Preview the production frontend build:
+
+```bash
+npm run preview
+```
 
 ---
 
@@ -419,13 +458,70 @@ It does not provide the complete backend environment required by ROSE and should
 
 | Command | Purpose |
 |---|---|
-| `base44 dev --remote` | Recommended full-system testing using the hosted ROSE backend |
-| `base44 dev` | Local Base44 backend + frontend; some hosted integrations may be unavailable |
-| `npm run dev` | Frontend-only Vite development |
+| `npm install` | Install project dependencies |
+| `npm run dev` | Start the frontend development server |
 | `npm run build` | Build the frontend |
-| `npm run lint` | Run lint checks |
-| `npm run typecheck` | Run type checks |
+| `npm run lint` | Run source-code lint checks |
+| `npm run typecheck` | Run JavaScript / TypeScript type checks |
 | `npm run preview` | Preview the production frontend build |
+
+---
+
+# 🔐 Production Environment
+
+The production ROSE application uses separately configured hosted services.
+
+These include:
+
+- Base44 application authentication
+- Base44 server-side functions
+- Supabase PostgreSQL
+- Supabase service credentials
+- Perplexity API integration
+- hosted application configuration
+- protected server-side application secrets
+
+These credentials and configurations are intentionally **not included in this GitHub repository**.
+
+Cloning this repository does not grant access to the live ROSE application or its production database.
+
+---
+
+## 🔗 Base44 Configuration
+
+The deployed system uses Base44 runtime components and server-side functions.
+
+Production application linking information is maintained outside Git.
+
+For example:
+
+```text
+base44/.app.jsonc
+```
+
+is a locally generated application-link file and is excluded from the repository.
+
+Public users are not provided with access to the ROSE production Base44 project.
+
+Authorised project team members manage the production environment separately through their permitted accounts.
+
+---
+
+## 🗄️ Production Database Access
+
+The deployed application uses Supabase PostgreSQL.
+
+Production database credentials are not stored in this repository.
+
+The repository does **not** contain:
+
+- Supabase service-role keys
+- database passwords
+- Supabase management access tokens
+- production authentication tokens
+- private API keys
+
+Production database operations are performed through authenticated server-side application functions with role-based permission checks.
 
 ---
 
@@ -433,7 +529,7 @@ It does not provide the complete backend environment required by ROSE and should
 
 Real credentials must **never** be committed to GitHub.
 
-Environment-specific secrets may include:
+Environment-specific secrets may include values such as:
 
 ```env
 SUPABASE_URL=your_supabase_url
@@ -441,39 +537,46 @@ SUPABASE_KEY=your_supabase_key
 PERPLEXITY_API_KEY=your_perplexity_api_key
 ```
 
-Actual secret names depend on the configured environment.
+The values above are placeholders only.
 
-Security rules:
+### Security Rules
 
 - ❌ Never commit `.env`
 - ❌ Never commit API keys
-- ❌ Never commit service-role credentials
+- ❌ Never commit database passwords
+- ❌ Never commit Supabase service-role credentials
+- ❌ Never commit authentication tokens
 - ❌ Never expose server-side secrets in frontend code
-- ✅ Use placeholder values in example configuration files
-- ✅ Rotate any secret immediately if it is accidentally committed
+- ✅ Keep production credentials outside Git
+- ✅ Use placeholder values in documentation
+- ✅ Rotate credentials immediately if accidental exposure occurs
 
 ---
 
-## 🧪 Testing & Quality Assurance
+# 🧪 Testing & Quality Assurance
 
-### Functional Testing
+## Functional Testing
 
-Examples include:
+Functional testing covers areas including:
 
 - event creation
-- capacity validation
+- event capacity validation
 - outreach task assignment
-- outreach reporting
+- outreach report submission
+- interest tracking
 - event registration
 - QR check-in
 - manual check-in
-- walk-ins
-- attendance calculation
-- AI estimate validation
+- walk-in recording
+- attendance calculations
+- AI attendance estimates
+- coordinator decisions
 
-### Usability Testing
+---
 
-Focus areas include:
+## 🎨 Usability Testing
+
+UX evaluation focuses on:
 
 - navigation
 - form clarity
@@ -483,18 +586,21 @@ Focus areas include:
 - error feedback
 - mobile usability
 
-### Security Testing
+---
 
-Security checks include:
+## 🔐 Security Testing
 
-- unauthenticated access
+Security testing includes:
+
+- unauthenticated access attempts
 - role-based permission enforcement
 - privilege escalation attempts
 - profile access control
 - QR token misuse
-- duplicate check-in
+- duplicate check-in attempts
 - Researcher privacy restrictions
 - manipulated client requests
+- protected backend actions
 
 ---
 
@@ -508,10 +614,10 @@ Mobile-focused features include:
 - mobile outreach reporting
 - resident QR display
 - coordinator QR scanning
-- manual code fallback
+- manual check-in fallback
 - mobile attendance management
 
-QR decoding is performed locally in the browser without uploading camera frames to third-party scanning services.
+QR decoding is performed locally in the browser without uploading camera frames to third-party QR-scanning services.
 
 ---
 
@@ -590,15 +696,51 @@ rose-system/
 - User profile management
 - Role-based access control
 
-### 🔧 Remaining Work
+### 🔧 Finalisation Work
 
-- final regression testing
+Current finalisation work focuses on:
+
+- regression testing
 - bug fixing
 - mobile verification
 - security review
 - demo data preparation
 - documentation
-- final demonstration preparation
+- demonstration preparation
+
+---
+
+# 👨‍🏫 Assessment Access
+
+Authorised university assessors receive separately:
+
+```text
+Live Application URL
++
+Demo Username
++
+Demo Password
+```
+
+These credentials allow assessors to test the implemented application through the deployed system.
+
+Assessors do **not** require:
+
+- Base44 workspace membership
+- Supabase dashboard access
+- GitHub write access
+- production hosting credentials
+- API credentials
+
+The public GitHub repository is provided for:
+
+- source-code inspection
+- commit-history review
+- contribution evidence
+- architecture review
+- implementation review
+
+The live application is provided for functional demonstration and assessment.
 
 ---
 
@@ -644,11 +786,12 @@ Possible future improvements include:
 
 - 🔔 automated notifications and reminders
 - 🧠 improved AI forecasting using larger historical datasets
-- 📈 advanced forecast accuracy analytics
+- 📈 advanced forecast-accuracy analytics
 - 🧾 expanded audit history
 - 📱 enhanced mobile and low-connectivity support
 - 📊 additional privacy-protected research reports
 - 🌐 wider deployment for community organisations
+- 🐳 isolated local backend and database development environment
 
 ---
 
@@ -656,7 +799,7 @@ Possible future improvements include:
 
 This project was developed as part of the **KV6014 Computing Group Project**.
 
-ROSE combines event management, community outreach reporting, demand forecasting, attendance monitoring, AI-assisted decision support, and privacy-aware research analytics into a single prototype designed for resource-constrained community organisations.
+ROSE combines event management, community outreach reporting, demand forecasting, attendance monitoring, AI-assisted decision support, QR-based attendance management, and privacy-aware research analytics into a single prototype designed for resource-constrained community organisations.
 
 ---
 
