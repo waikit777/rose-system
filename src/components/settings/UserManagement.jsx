@@ -2,16 +2,18 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { base44 } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { useToast } from '@/components/ui/use-toast';
 import { queryClientInstance } from '@/lib/query-client';
-import { ROLE_OPTIONS, roleLabel } from '@/lib/roles';
+import { roleLabel } from '@/lib/roles';
 import { Loader2, ShieldCheck } from 'lucide-react';
+import UserFilters from '@/components/settings/UserFilters';
+import UserTable from '@/components/settings/UserTable';
+import UserPagination from '@/components/settings/UserPagination';
+import { filterUsers, USERS_PER_PAGE } from '@/lib/userFilters';
 
 // Admin-only user management. Lists active ROSE profiles and lets an admin
 // change another user's authoritative Base44 role (with confirmation). The
@@ -24,6 +26,10 @@ export default function UserManagement() {
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(null); // { user, newRole }
   const [applying, setApplying] = useState(false);
+  const [search, setSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [page, setPage] = useState(1);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -42,6 +48,19 @@ export default function UserManagement() {
   // The signed-in user's own role always comes from the authenticated session,
   // never from the non-authoritative profile snapshot.
   const roleOf = (u) => (u.base44_user_id === user?.id ? user?.role : (u.role_snapshot || u.role));
+
+  // Search / filters / paging are applied to the loaded profile set (the list
+  // endpoint takes no query parameters). Any filter change returns to page 1.
+  useEffect(() => { setPage(1); }, [search, roleFilter, statusFilter]);
+
+  const filtered = filterUsers(users, { search, role: roleFilter, status: statusFilter, roleOf });
+  const total = filtered.length;
+  const pageCount = Math.max(1, Math.ceil(total / USERS_PER_PAGE));
+  const currentPage = Math.min(page, pageCount);
+  const start = (currentPage - 1) * USERS_PER_PAGE;
+  const pageUsers = filtered.slice(start, start + USERS_PER_PAGE);
+  const from = total === 0 ? 0 : start + 1;
+  const to = Math.min(start + USERS_PER_PAGE, total);
 
   const confirmChange = (u, newRole) => {
     if (newRole === roleOf(u)) return;
@@ -87,47 +106,38 @@ export default function UserManagement() {
       ) : users.length === 0 ? (
         <p className="text-muted-foreground">No active ROSE users found.</p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b text-left text-muted-foreground">
-                <th className="py-2 pr-3 font-medium">Display Name</th>
-                <th className="py-2 pr-3 font-medium">Email</th>
-                <th className="py-2 pr-3 font-medium">Current Role</th>
-                <th className="py-2 pr-3 font-medium">Status</th>
-                <th className="py-2 font-medium">Change Role</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((u) => {
-                const currentRole = roleOf(u);
-                const isSelf = u.base44_user_id === user?.id;
-                return (
-                  <tr key={u.base44_user_id} className="border-b last:border-0">
-                    <td className="py-2 pr-3 font-medium">
-                      {u.display_name || '—'}
-                      {isSelf && <span className="ml-2 text-xs text-muted-foreground">(you)</span>}
-                    </td>
-                    <td className="py-2 pr-3 text-muted-foreground">{u.email || '—'}</td>
-                    <td className="py-2 pr-3"><Badge variant="outline">{roleLabel(currentRole)}</Badge></td>
-                    <td className="py-2 pr-3"><Badge variant="secondary">{u.status || '—'}</Badge></td>
-                    <td className="py-2">
-                      <Select value={currentRole} onValueChange={(v) => confirmChange(u, v)}>
-                        <SelectTrigger className="h-8 w-44" aria-label={`Change role for ${u.display_name || u.email || 'user'}`}>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {ROLE_OPTIONS.map((r) => (
-                            <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <div className="space-y-3">
+          <UserFilters
+            search={search}
+            onSearchChange={setSearch}
+            role={roleFilter}
+            onRoleChange={setRoleFilter}
+            status={statusFilter}
+            onStatusChange={setStatusFilter}
+          />
+          {total === 0 ? (
+            <p className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">
+              No users found matching the current filters.
+            </p>
+          ) : (
+            <>
+              <UserTable
+                users={pageUsers}
+                roleOf={roleOf}
+                currentUserId={user?.id}
+                onChangeRole={confirmChange}
+              />
+              <UserPagination
+                total={total}
+                from={from}
+                to={to}
+                page={currentPage}
+                pageCount={pageCount}
+                onPrev={() => setPage(currentPage - 1)}
+                onNext={() => setPage(currentPage + 1)}
+              />
+            </>
+          )}
         </div>
       )}
 
