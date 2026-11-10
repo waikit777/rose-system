@@ -9,6 +9,7 @@ import StatusBadge from '@/components/StatusBadge';
 import EventForm from '@/components/events/EventForm';
 import EventCategoryBadge from '@/components/events/EventCategoryBadge';
 import EventCover from '@/components/events/EventCover';
+import RegistrationCapacity from '@/components/events/RegistrationCapacity';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { EVENT_CATEGORIES } from '@/lib/eventCategories';
 import { HK_DISTRICTS, VENUE_TYPES, NO_LOCATION_LABEL } from '@/lib/eventLocations';
@@ -51,13 +52,6 @@ export default function Events() {
   const fmtDate = (d) => (d ? String(d).slice(0, 10) : '—');
 
   // Aggregate registration totals only — never participant identities.
-  const registrationLabel = (e) => {
-    const c = regCounts[e.id] || 0;
-    if (e.capacity == null) return c === 0 ? 'No registrations yet' : `${c} registered`;
-    const remaining = Math.max(0, e.capacity - c);
-    if (remaining === 0) return `Event full · ${c} / ${e.capacity} registered`;
-    return `${c} / ${e.capacity} registered · ${remaining} remaining`;
-  };
 
   // Category, District and Venue Type filters combine with each other.
   const visible = items.filter((e) =>
@@ -164,7 +158,10 @@ export default function Events() {
                       </div>
                     </div>
                     <p className="flex items-center gap-2 text-muted-foreground"><Users className="h-4 w-4" />Capacity {e.capacity ?? '—'}</p>
-                    <p className="flex items-center gap-2 text-muted-foreground"><UserCheck className="h-4 w-4" />{registrationLabel(e)}</p>
+                    <div className="flex items-start gap-2 text-muted-foreground">
+                      <UserCheck className="mt-0.5 h-4 w-4 shrink-0" />
+                      <RegistrationCapacity capacity={e.capacity} registered={regCounts[e.id] || 0} />
+                    </div>
                     {!isResident && leaders.length > 0 && (
                       <p className="flex items-center gap-2 text-muted-foreground"><UserCheck className="h-4 w-4" />{leaders.join(', ')}</p>
                     )}
