@@ -9,15 +9,8 @@ import { useToast } from '@/components/ui/use-toast';
 import ProfilePhoto from '@/components/settings/ProfilePhoto';
 import { GENDER_OPTIONS } from '@/lib/profileOptions';
 import { userDisplayName } from '@/lib/userName';
+import { roleLabel } from '@/lib/roles';
 import { Loader2, Save } from 'lucide-react';
-
-const ROLE_LABEL = {
-  coordinator: 'Coordinator',
-  community_leader: 'Community Leader',
-  researcher: 'Researcher',
-  admin: 'Administrator',
-  user: 'Resident',
-};
 
 // Self-service profile form. Any authenticated role can edit ONLY their own
 // display name, optional gender and profile photo; the base44_user_id is derived
@@ -90,7 +83,7 @@ export default function ProfileForm() {
         </div>
         <div className="space-y-1.5">
           <Label>Current Role</Label>
-          <Input value={ROLE_LABEL[user?.role] || user?.role || '—'} readOnly disabled className="bg-muted/40" />
+          <Input value={roleLabel(user?.role)} readOnly disabled className="bg-muted/40" />
         </div>
       </div>
 

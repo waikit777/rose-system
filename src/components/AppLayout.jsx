@@ -8,6 +8,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { userDisplayName, userAvatarUrl } from '@/lib/userName';
 import UserAvatar from '@/components/UserAvatar';
+import { accessRole, roleLabel } from '@/lib/roles';
 
 const NAV = [
   { label: 'Dashboard', path: '/', icon: LayoutDashboard, roles: ['coordinator', 'community_leader', 'researcher'] },
@@ -22,14 +23,13 @@ const NAV = [
   { label: 'Settings', path: '/settings', icon: SettingsIcon, roles: ['coordinator', 'community_leader', 'researcher', 'user'] },
 ];
 
-const ROLE_LABEL = { coordinator: 'Coordinator', community_leader: 'Community Leader', researcher: 'Researcher', user: 'Resident' };
-
 export default function AppLayout() {
   const { user, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
-  const role = (user?.role === 'admin' ? 'coordinator' : user?.role) || 'researcher';
-  const items = NAV.filter((n) => n.roles.includes(role));
+  // Navigation scope: administrators work in the coordinator workspace.
+  const navRole = accessRole(user?.role) || 'researcher';
+  const items = NAV.filter((n) => n.roles.includes(navRole));
 
   const isActive = (item) => {
     if (location.pathname !== item.path) return false;
@@ -81,7 +81,7 @@ export default function AppLayout() {
           <UserAvatar name={userDisplayName(user)} url={userAvatarUrl(user)} className="h-9 w-9 text-xs" />
           <div className="min-w-0 flex-1 leading-tight">
             <div className="truncate text-sm font-medium">{userDisplayName(user)}</div>
-            <div className="text-[11px] text-muted-foreground">{ROLE_LABEL[role]}</div>
+            <div className="text-[11px] text-muted-foreground">{roleLabel(user?.role)}</div>
           </div>
         </Link>
         <Button variant="ghost" size="sm" className="mt-1 w-full justify-start text-muted-foreground" onClick={() => logout()}>

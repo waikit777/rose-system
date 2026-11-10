@@ -9,23 +9,16 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { useToast } from '@/components/ui/use-toast';
+import { queryClientInstance } from '@/lib/query-client';
+import { ROLE_OPTIONS, roleLabel } from '@/lib/roles';
 import { Loader2, ShieldCheck } from 'lucide-react';
-
-const ROLES = [
-  { value: 'admin', label: 'Administrator' },
-  { value: 'coordinator', label: 'Coordinator' },
-  { value: 'community_leader', label: 'Community Leader' },
-  { value: 'researcher', label: 'Researcher' },
-  { value: 'user', label: 'Resident' },
-];
-const ROLE_LABEL = Object.fromEntries(ROLES.map((r) => [r.value, r.label]));
 
 // Admin-only user management. Lists active ROSE profiles and lets an admin
 // change another user's authoritative Base44 role (with confirmation). The
 // server re-checks admin rights on every call; the frontend role selection is
 // never trusted on its own.
 export default function UserManagement() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const { toast } = useToast();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -46,9 +39,12 @@ export default function UserManagement() {
 
   useEffect(() => { load(); }, [load]);
 
+  // The signed-in user's own role always comes from the authenticated session,
+  // never from the non-authoritative profile snapshot.
+  const roleOf = (u) => (u.base44_user_id === user?.id ? user?.role : (u.role_snapshot || u.role));
+
   const confirmChange = (u, newRole) => {
-    const current = u.role_snapshot || u.role;
-    if (newRole === current) return;
+    if (newRole === roleOf(u)) return;
     setPending({ user: u, newRole });
   };
 
@@ -68,11 +64,14 @@ export default function UserManagement() {
           : u
       ));
       const who = pending.user.display_name || pending.user.email || 'User';
-      toast({ title: 'Role updated', description: `${who} is now ${ROLE_LABEL[pending.newRole]}.` });
       const isSelf = pending.user.base44_user_id === user?.id;
+      toast({ title: 'Role updated', description: `${who} is now ${roleLabel(pending.newRole)}.` });
       setPending(null);
       if (isSelf) {
-        toast({ title: 'Your role changed', description: 'Sign out and back in for your new role to take full effect.' });
+        // Re-read the authoritative role so the sidebar and Settings update
+        // immediately, and drop any data fetched under the previous role.
+        await refreshUser();
+        queryClientInstance.invalidateQueries();
       }
     } catch (e) {
       toast({ variant: 'destructive', title: 'Role change failed', description: e?.message });
@@ -101,7 +100,7 @@ export default function UserManagement() {
             </thead>
             <tbody>
               {users.map((u) => {
-                const currentRole = u.role_snapshot || u.role;
+                const currentRole = roleOf(u);
                 const isSelf = u.base44_user_id === user?.id;
                 return (
                   <tr key={u.base44_user_id} className="border-b last:border-0">
@@ -110,7 +109,7 @@ export default function UserManagement() {
                       {isSelf && <span className="ml-2 text-xs text-muted-foreground">(you)</span>}
                     </td>
                     <td className="py-2 pr-3 text-muted-foreground">{u.email || '—'}</td>
-                    <td className="py-2 pr-3"><Badge variant="outline">{ROLE_LABEL[currentRole] || currentRole || '—'}</Badge></td>
+                    <td className="py-2 pr-3"><Badge variant="outline">{roleLabel(currentRole)}</Badge></td>
                     <td className="py-2 pr-3"><Badge variant="secondary">{u.status || '—'}</Badge></td>
                     <td className="py-2">
                       <Select value={currentRole} onValueChange={(v) => confirmChange(u, v)}>
@@ -118,7 +117,7 @@ export default function UserManagement() {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          {ROLES.map((r) => (
+                          {ROLE_OPTIONS.map((r) => (
                             <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
                           ))}
                         </SelectContent>
@@ -138,8 +137,8 @@ export default function UserManagement() {
             <AlertDialogTitle>Change this user's role?</AlertDialogTitle>
             <AlertDialogDescription>
               Change {pending?.user?.display_name || pending?.user?.email || 'this user'}'s role from{' '}
-              <strong>{ROLE_LABEL[pending?.user?.role_snapshot || pending?.user?.role]}</strong> to{' '}
-              <strong>{ROLE_LABEL[pending?.newRole]}</strong>? This updates their Base44 role and access across ROSE.
+              <strong>{roleLabel(roleOf(pending?.user || {}))}</strong> to{' '}
+              <strong>{roleLabel(pending?.newRole)}</strong>? This updates their Base44 role and access across ROSE.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
