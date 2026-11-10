@@ -159,16 +159,124 @@ const LEADER_EDITABLE_REPORT_FIELDS = [
   'report_date', 'outreach_channel', 'households_contacted', 'people_interested', 'notes',
 ];
 
+// ---------------------------------------------------------------------------
+// Dashboard summary (role-shaped server-side payload).
+// The Dashboard used to fetch six raw operational lists and hide parts of them
+// in React. The role is resolved here from base44.auth.me() and only that
+// role's summary is returned, so what a user can see never depends on the
+// browser. The figures below reproduce the previous client calculations.
+// ---------------------------------------------------------------------------
+const DASHBOARD_ROLES = ['admin', 'coordinator', 'community_leader', 'researcher'];
+const DASHBOARD_LIMIT = 100; // the window the dashboard previously read
+const PUBLIC_EVENT_FIELDS = [
+  'id', 'title', 'event_date', 'status', 'venue_name', 'location',
+  'district', 'capacity', 'event_image_url',
+];
+
+const publicEvent = (e) => Object.fromEntries(PUBLIC_EVENT_FIELDS.map((k) => [k, e[k] ?? null]));
+
+const sumKnown = (rows, field) => {
+  const known = rows.map((r) => r[field]).filter((v) => v !== null && v !== undefined && v !== '');
+  if (known.length === 0) return null;
+  return known.reduce((s, v) => s + Number(v), 0);
+};
+
+function operationalMetrics({ events, tasks, reports, interests, estimates, decisions }) {
+  const today = new Date().toISOString().slice(0, 10);
+  const activeEvents = events.filter((e) => e.status !== 'cancelled' && e.status !== 'completed');
+  const knownCapacities = activeEvents.map((e) => e.capacity).filter((c) => c !== null && c !== undefined);
+  const serviceCapacity = knownCapacities.length ? knownCapacities.reduce((s, c) => s + Number(c), 0) : null;
+
+  const activeInterestRecs = interests.filter((i) => i.status === 'Active' || i.status === 'Corrected');
+  const activeInterest = sumKnown(activeInterestRecs, 'confirmed_interest');
+
+  const reportedTaskIds = new Set(reports.map((r) => r.outreach_task_id).filter(Boolean));
+  const pastDueTasks = tasks.filter((t) => t.due_date && t.due_date < today);
+  const missingReports = pastDueTasks.filter((t) => !reportedTaskIds.has(t.id)).length;
+  const staleReports = reports.filter((r) => r.status !== 'reviewed' && r.created_at && (Date.now() - new Date(r.created_at).getTime()) > 7 * 86400000).length;
+  const dataCompleteness = pastDueTasks.length
+    ? Math.round((pastDueTasks.filter((t) => reportedTaskIds.has(t.id)).length / pastDueTasks.length) * 100)
+    : null;
+  const demandVsCapacity = (serviceCapacity != null && activeInterest != null && serviceCapacity > 0)
+    ? Math.round((activeInterest / serviceCapacity) * 100)
+    : null;
+  const capacityRiskEvents = events.filter((e) => {
+    const ests = estimates.filter((x) => x.event_id === e.id);
+    if (!ests.length || e.capacity == null) return false;
+    return Math.max(...ests.map((x) => x.estimated_attendance || 0)) >= e.capacity;
+  }).length;
+
+  const allTimes = [];
+  [...events, ...tasks, ...reports, ...interests, ...estimates, ...(decisions || [])].forEach((r) => {
+    if (r.updated_at) allTimes.push(r.updated_at);
+    if (r.created_at) allTimes.push(r.created_at);
+  });
+  const lastUpdate = allTimes.length ? allTimes.sort().reverse()[0] : null;
+
+  return {
+    activeEventCount: activeEvents.length,
+    serviceCapacity,
+    activeInterest,
+    pastDueTaskCount: pastDueTasks.length,
+    missingReports,
+    staleReports,
+    dataCompleteness,
+    demandVsCapacity,
+    capacityRiskEvents,
+    lastUpdate,
+  };
+}
+
+// Community Leader: only their own assigned work — no system-wide figures.
+function leaderMetrics({ tasks, reports, interests }) {
+  const today = new Date().toISOString().slice(0, 10);
+  const reportedTaskIds = new Set(reports.map((r) => r.outreach_task_id).filter(Boolean));
+  const pastDue = tasks.filter((t) => t.due_date && t.due_date < today);
+  const activeInterestRecs = interests.filter((i) => i.status === 'Active' || i.status === 'Corrected');
+  return {
+    openTasks: tasks.filter((t) => t.status !== 'completed').length,
+    pastDueTaskCount: pastDue.length,
+    missingReports: pastDue.filter((t) => !reportedTaskIds.has(t.id)).length,
+    reportsSubmitted: reports.length,
+    activeInterest: sumKnown(activeInterestRecs, 'confirmed_interest'),
+  };
+}
+
+const upcomingEvents = (events) => [...events]
+  .sort((a, b) => (a.event_date || '9999').localeCompare(b.event_date || '9999'))
+  .slice(0, 5)
+  .map(publicEvent);
+
+const recentDecisions = (decisions, events) => {
+  const titles = new Map(events.map((e) => [e.id, e.title]));
+  return [...decisions]
+    .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
+    .slice(0, 5)
+    .map((d) => ({
+      id: d.id,
+      decision_type: d.decision_type,
+      decision_date: d.decision_date,
+      event_title: titles.get(d.event_id) || '—',
+    }));
+};
+
 export default async function(req) {
   try {
     const base44 = createClientFromRequest(req);
-    const user = await base44.auth.me();
+    // Unauthenticated or invalid-token calls are rejected before any data is
+    // read, and the current role always comes from this authenticated session.
+    let user = null;
+    try { user = await base44.auth.me(); } catch { user = null; }
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
     const body = await req.json().catch(() => ({}));
     const { entity, action } = body;
-    if (!SCHEMA[entity]) return Response.json({ error: 'Unknown entity' }, { status: 400 });
-    const table = SCHEMA[entity].table;
+    // The dashboard action is role-shaped across several entities, so it does
+    // not name a single entity.
+    if (action !== 'dashboard' && !SCHEMA[entity]) {
+      return Response.json({ error: 'Unknown entity' }, { status: 400 });
+    }
+    const table = SCHEMA[entity]?.table;
 
     if (action === 'list') {
       const access = listAccess(entity, user);
@@ -199,6 +307,92 @@ export default async function(req) {
         profiles = profileList(await listProfilesByIds(base44, leaderIds), leaderIds);
       }
       return Response.json({ items, profiles });
+    }
+
+    // Role-shaped Dashboard payload. The role always comes from the
+    // authenticated Base44 session — a role or user id in the request body is
+    // ignored — and only that role's data is read and returned.
+    if (action === 'dashboard') {
+      const role = user.role;
+      // Residents (and any other role) receive no operational dashboard data.
+      if (!DASHBOARD_ROLES.includes(role)) {
+        return Response.json({ role, scope: 'none' });
+      }
+
+      const dashboardRows = (entity, filter) => listRows(base44, SCHEMA[entity].table, {
+        filter: filter || null,
+        order: 'created_at',
+        ascending: false,
+        limit: DASHBOARD_LIMIT,
+      });
+
+      if (role === 'community_leader') {
+        // Own work only. Ownership is taken from the authenticated session id,
+        // never from a browser-supplied identifier.
+        const [events, tasks, reports, interests] = await Promise.all([
+          dashboardRows('event'),
+          dashboardRows('outreach_task', { community_leader_id: user.id }),
+          dashboardRows('outreach_report', { community_leader_id: user.id, is_deleted: false }),
+          dashboardRows('interest_record', { created_by_id: user.id }),
+        ]);
+        const mine = events.filter((e) => (e.community_leader_ids || []).includes(user.id));
+        return Response.json({
+          role,
+          scope: 'own',
+          metrics: leaderMetrics({ tasks, reports, interests }),
+          upcomingEvents: upcomingEvents(mine),
+        });
+      }
+
+      const [events, tasks, reports, interests, estimates, decisions] = await Promise.all([
+        dashboardRows('event'),
+        dashboardRows('outreach_task'),
+        dashboardRows('outreach_report', { is_deleted: false }),
+        dashboardRows('interest_record'),
+        dashboardRows('estimate_snapshot'),
+        dashboardRows('outreach_decision'),
+      ]);
+
+      if (role === 'researcher') {
+        // Aggregate figures only: no event, task, report or decision records,
+        // and no participant identities or contact details leave the server.
+        const m = operationalMetrics({ events, tasks, reports, interests, estimates, decisions });
+        return Response.json({
+          role,
+          scope: 'aggregate',
+          metrics: {
+            activeEventCount: m.activeEventCount,
+            serviceCapacity: m.serviceCapacity,
+            activeInterest: m.activeInterest,
+            pastDueTaskCount: m.pastDueTaskCount,
+            missingReports: m.missingReports,
+            staleReports: m.staleReports,
+            dataCompleteness: m.dataCompleteness,
+            demandVsCapacity: m.demandVsCapacity,
+            capacityRiskEvents: m.capacityRiskEvents,
+          },
+        });
+      }
+
+      // Administrator / Coordinator: system-wide operational summary.
+      const payload = {
+        role,
+        scope: 'system',
+        metrics: operationalMetrics({ events, tasks, reports, interests, estimates, decisions }),
+        upcomingEvents: upcomingEvents(events),
+        recentDecisions: recentDecisions(decisions, events),
+      };
+      if (role === 'admin') {
+        // Administrator-only governance signal: reports removed from the
+        // operational view. Coordinators never receive it.
+        const deleted = await listRows(base44, SCHEMA.outreach_report.table, {
+          filter: { is_deleted: true },
+          select: 'id',
+          limit: 500,
+        });
+        payload.audit = { deletedReportCount: deleted.length };
+      }
+      return Response.json(payload);
     }
 
     // Attendance summary (Phase 2/3). Per-event registration and check-in counts

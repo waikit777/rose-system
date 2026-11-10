@@ -22,9 +22,6 @@ const DECISION_LABELS = {
 };
 const decisionLabel = (t) => DECISION_LABELS[t] || 'Continue Outreach';
 
-const fetchList = (entity) =>
-  base44.functions.invoke('supabaseData', { entity, action: 'list' }).then((r) => r.data?.items || []);
-
 function DashboardSkeleton() {
   return (
     <div className="space-y-8">
@@ -73,12 +70,6 @@ function RoleDashboard({ role, firstName }) {
   );
 }
 
-const sumKnown = (recs, field) => {
-  const known = recs.map((r) => r[field]).filter((v) => v !== null && v !== undefined && v !== '');
-  if (known.length === 0) return null;
-  return known.reduce((s, v) => s + Number(v), 0);
-};
-
 const relativeTime = (ts) => {
   if (!ts) return 'Unknown';
   const diff = Date.now() - new Date(ts).getTime();
@@ -98,29 +89,24 @@ export default function Dashboard() {
   const isCoord = role === 'coordinator';
   const firstName = (user?.display_name || user?.full_name || '').split(' ')[0] || 'there';
 
-  const [data, setData] = useState(null);
+  const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(isCoord);
 
+  // One authorised request. The backend resolves the role from the session and
+  // returns only the summary that role may see.
   useEffect(() => {
     if (!isCoord) return;
     (async () => {
       setLoading(true);
-      const [events, tasks, reports, interests, estimates, decisions] = await Promise.all([
-        fetchList('event'),
-        fetchList('outreach_task'),
-        fetchList('outreach_report'),
-        fetchList('interest_record'),
-        fetchList('estimate_snapshot'),
-        fetchList('outreach_decision'),
-      ]);
-      setData({ events, tasks, reports, interests, estimates, decisions });
+      const res = await base44.functions.invoke('supabaseData', { action: 'dashboard' });
+      setSummary(res.data || null);
       setLoading(false);
     })();
   }, [isCoord]);
 
   if (!isCoord) return <RoleDashboard role={role} firstName={firstName} />;
 
-  if (loading || !data) {
+  if (loading || !summary) {
     return (
       <div className="space-y-8">
         <header>
@@ -132,52 +118,12 @@ export default function Dashboard() {
     );
   }
 
-  const { events, tasks, reports, interests, estimates, decisions } = data;
-  const eventTitle = (id) => events.find((e) => e.id === id)?.title || '—';
-  const today = new Date().toISOString().slice(0, 10);
+  // Every figure and record below is what the authorised backend response
+  // contains for this role.
+  const metrics = summary.metrics || {};
+  const upcoming = summary.upcomingEvents || [];
+  const recentDecisions = summary.recentDecisions || [];
   const na = (v, suffix = '') => (v === null || v === undefined ? 'Unknown' : `${v}${suffix}`);
-
-  const activeEvents = events.filter((e) => e.status !== 'cancelled' && e.status !== 'completed');
-  const knownCapacities = activeEvents.map((e) => e.capacity).filter((c) => c !== null && c !== undefined);
-  const totalCapacity = knownCapacities.length ? knownCapacities.reduce((s, c) => s + Number(c), 0) : null;
-
-  const activeInterestRecs = interests.filter((i) => i.status === 'Active' || i.status === 'Corrected');
-  const activeInterest = sumKnown(activeInterestRecs, 'confirmed_interest');
-
-  const reportedTaskIds = new Set(reports.map((r) => r.outreach_task_id).filter(Boolean));
-  const pastDueTasks = tasks.filter((t) => t.due_date && t.due_date < today);
-  const missingReports = pastDueTasks.filter((t) => !reportedTaskIds.has(t.id)).length;
-
-  const staleReports = reports.filter((r) => r.status !== 'reviewed' && r.created_at && (Date.now() - new Date(r.created_at).getTime()) > 7 * 86400000).length;
-
-  // Same rule as the Research Summary Reporting metric: past-due outreach tasks
-  // with at least one non-deleted linked report ÷ total past-due tasks × 100.
-  // Deleted reports are already excluded by the report list query. null means
-  // there are no past-due tasks to report on — shown as N/A, never as 0.
-  const dataCompleteness = pastDueTasks.length
-    ? Math.round((pastDueTasks.filter((t) => reportedTaskIds.has(t.id)).length / pastDueTasks.length) * 100)
-    : null;
-
-  const demandVsCapacity = (totalCapacity != null && activeInterest != null && totalCapacity > 0)
-    ? Math.round((activeInterest / totalCapacity) * 100)
-    : null;
-
-  const capacityRiskEvents = events.filter((e) => {
-    const ests = estimates.filter((x) => x.event_id === e.id);
-    if (!ests.length || e.capacity == null) return false;
-    return Math.max(...ests.map((x) => x.estimated_attendance || 0)) >= e.capacity;
-  }).length;
-
-  const allTimes = [];
-  [...events, ...tasks, ...reports, ...interests, ...estimates, ...decisions].forEach((r) => {
-    if (r.updated_at) allTimes.push(r.updated_at);
-    if (r.created_at) allTimes.push(r.created_at);
-  });
-  const lastUpdate = allTimes.length ? allTimes.sort().reverse()[0] : null;
-
-  const sortedEvents = [...events].sort((a, b) => (a.event_date || '9999').localeCompare(b.event_date || '9999'));
-  const upcoming = sortedEvents.slice(0, 5);
-  const recentDecisions = [...decisions].sort((a, b) => (b.created_at || '').localeCompare(a.created_at || '')).slice(0, 5);
 
   return (
     <div className="space-y-8">
@@ -202,11 +148,11 @@ export default function Dashboard() {
           <p className="text-xs text-muted-foreground">Data captured directly from events, outreach and reports. Missing values are shown as Unknown, not zero.</p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-          <SummaryCard icon={Users} iconClass="bg-rose-100 text-rose-600" label="Service Capacity" value={na(totalCapacity)} sub={`Across ${activeEvents.length} active events`} />
-          <SummaryCard icon={TrendingUp} iconClass="bg-emerald-100 text-emerald-600" label="Active Interest" value={na(activeInterest)} sub={demandVsCapacity != null ? `${demandVsCapacity}% of capacity` : 'Confirmed interest only'} />
-          <SummaryCard icon={AlertCircle} iconClass="bg-amber-100 text-amber-600" label="Missing Reports" value={missingReports} sub="Past-due tasks, no report" />
-          <SummaryCard icon={Clock} iconClass="bg-orange-100 text-orange-600" label="Stale Reports" value={staleReports} sub="Unreviewed over 7 days" />
-          <SummaryCard icon={History} iconClass="bg-blue-100 text-blue-600" label="Last Update" value={relativeTime(lastUpdate)} sub="Most recent activity" />
+          <SummaryCard icon={Users} iconClass="bg-rose-100 text-rose-600" label="Service Capacity" value={na(metrics.serviceCapacity)} sub={`Across ${metrics.activeEventCount ?? 0} active events`} />
+          <SummaryCard icon={TrendingUp} iconClass="bg-emerald-100 text-emerald-600" label="Active Interest" value={na(metrics.activeInterest)} sub={metrics.demandVsCapacity != null ? `${metrics.demandVsCapacity}% of capacity` : 'Confirmed interest only'} />
+          <SummaryCard icon={AlertCircle} iconClass="bg-amber-100 text-amber-600" label="Missing Reports" value={metrics.missingReports} sub="Past-due tasks, no report" />
+          <SummaryCard icon={Clock} iconClass="bg-orange-100 text-orange-600" label="Stale Reports" value={metrics.staleReports} sub="Unreviewed over 7 days" />
+          <SummaryCard icon={History} iconClass="bg-blue-100 text-blue-600" label="Last Update" value={relativeTime(metrics.lastUpdate)} sub="Most recent activity" />
         </div>
       </section>
 
@@ -216,9 +162,9 @@ export default function Dashboard() {
           <p className="text-xs text-muted-foreground">Derived from the recorded facts above, not stored directly.</p>
         </div>
         <div className="grid gap-4 sm:grid-cols-3">
-          <SummaryCard icon={Gauge} iconClass="bg-blue-100 text-blue-600" label="Data Completeness" value={dataCompleteness != null ? `${dataCompleteness}%` : 'N/A'} sub={pastDueTasks.length ? 'Past-due tasks with reports' : 'No overdue tasks'} />
-          <SummaryCard icon={BarChart3} iconClass="bg-emerald-100 text-emerald-600" label="Demand vs Capacity" value={na(demandVsCapacity, '%')} sub="Active interest / capacity" />
-          <SummaryCard icon={Flame} iconClass="bg-orange-100 text-orange-600" label="Capacity Risk" value={capacityRiskEvents} sub="Events near or over capacity" />
+          <SummaryCard icon={Gauge} iconClass="bg-blue-100 text-blue-600" label="Data Completeness" value={metrics.dataCompleteness != null ? `${metrics.dataCompleteness}%` : 'N/A'} sub={metrics.pastDueTaskCount ? 'Past-due tasks with reports' : 'No overdue tasks'} />
+          <SummaryCard icon={BarChart3} iconClass="bg-emerald-100 text-emerald-600" label="Demand vs Capacity" value={na(metrics.demandVsCapacity, '%')} sub="Active interest / capacity" />
+          <SummaryCard icon={Flame} iconClass="bg-orange-100 text-orange-600" label="Capacity Risk" value={metrics.capacityRiskEvents} sub="Events near or over capacity" />
         </div>
       </section>
 
@@ -234,7 +180,7 @@ export default function Dashboard() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{decisionLabel(d.decision_type)}</p>
-                  <p className="truncate text-xs text-muted-foreground">{eventTitle(d.event_id)} · {d.decision_date || 'No date'}</p>
+                  <p className="truncate text-xs text-muted-foreground">{d.event_title || '—'} · {d.decision_date || 'No date'}</p>
                 </div>
               </div>
             ))}
