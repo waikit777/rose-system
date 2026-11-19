@@ -9,7 +9,7 @@ import {
 } from '../../shared/attendanceOutcome.ts';
 import { countWalkInsByEvent, countWalkInsForEvent } from '../../shared/eventWalkins.ts';
 import { buildRecentActivity } from '../../shared/attendanceActivity.ts';
-import { buildManagement } from '../../shared/dashboardManagement.ts';
+import { buildManagement, overviewWithTruncation } from '../../shared/dashboardManagement.ts';
 import { normalizeEventImageFields } from '../../shared/eventImages.ts';
 import { promoteAfterCapacityChange } from '../../shared/registrationWaitlist.ts';
 
@@ -183,30 +183,46 @@ const sumKnown = (rows, field) => {
   return known.reduce((s, v) => s + Number(v), 0);
 };
 
-function operationalMetrics({ events, tasks, reports, interests, estimates, decisions }) {
+// A figure is only reported when every input it depends on is present. A window
+// that came back full is a partial view, and a capacity an event does not record
+// is unknown rather than zero, so the figures below return null ("unknown")
+// instead of a smaller number that looks exact.
+function operationalMetrics({ events, tasks, reports, interests, estimates, decisions, truncated = {} }) {
   const today = new Date().toISOString().slice(0, 10);
+  const known = (v) => v !== null && v !== undefined && v !== '';
   const activeEvents = events.filter((e) => e.status !== 'cancelled' && e.status !== 'completed');
-  const knownCapacities = activeEvents.map((e) => e.capacity).filter((c) => c !== null && c !== undefined);
-  const serviceCapacity = knownCapacities.length ? knownCapacities.reduce((s, c) => s + Number(c), 0) : null;
+  const capacityMissingEvents = activeEvents.filter((e) => !known(e.capacity)).length;
+  const serviceCapacity = activeEvents.some((e) => known(e.capacity))
+    ? activeEvents.filter((e) => known(e.capacity)).reduce((s, e) => s + Number(e.capacity), 0)
+    : null;
 
   const activeInterestRecs = interests.filter((i) => i.status === 'Active' || i.status === 'Corrected');
+  const interestMissingRecords = activeInterestRecs.filter((i) => !known(i.confirmed_interest)).length;
   const activeInterest = sumKnown(activeInterestRecs, 'confirmed_interest');
 
   const reportedTaskIds = new Set(reports.map((r) => r.outreach_task_id).filter(Boolean));
   const pastDueTasks = tasks.filter((t) => t.due_date && t.due_date < today);
-  const missingReports = pastDueTasks.filter((t) => !reportedTaskIds.has(t.id)).length;
-  const staleReports = reports.filter((r) => r.status !== 'reviewed' && r.created_at && (Date.now() - new Date(r.created_at).getTime()) > 7 * 86400000).length;
-  const dataCompleteness = pastDueTasks.length
+  const countsComplete = !truncated.tasks && !truncated.reports;
+  const missingReports = countsComplete ? pastDueTasks.filter((t) => !reportedTaskIds.has(t.id)).length : null;
+  const staleReports = !truncated.reports
+    ? reports.filter((r) => r.status !== 'reviewed' && r.created_at && (Date.now() - new Date(r.created_at).getTime()) > 7 * 86400000).length
+    : null;
+  const dataCompleteness = countsComplete && pastDueTasks.length
     ? Math.round((pastDueTasks.filter((t) => reportedTaskIds.has(t.id)).length / pastDueTasks.length) * 100)
     : null;
-  const demandVsCapacity = (serviceCapacity != null && activeInterest != null && serviceCapacity > 0)
-    ? Math.round((activeInterest / serviceCapacity) * 100)
+  // A ratio is only meaningful when both sides are fully known.
+  const demandVsCapacity = (
+    !truncated.events && capacityMissingEvents === 0
+    && !truncated.interests && interestMissingRecords === 0
+    && serviceCapacity != null && activeInterest != null && serviceCapacity > 0
+  ) ? Math.round((activeInterest / serviceCapacity) * 100) : null;
+  const capacityRiskEvents = (!truncated.events && !truncated.estimates)
+    ? events.filter((e) => {
+        const ests = estimates.filter((x) => x.event_id === e.id);
+        if (!ests.length || e.capacity == null) return false;
+        return Math.max(...ests.map((x) => x.estimated_attendance || 0)) >= e.capacity;
+      }).length
     : null;
-  const capacityRiskEvents = events.filter((e) => {
-    const ests = estimates.filter((x) => x.event_id === e.id);
-    if (!ests.length || e.capacity == null) return false;
-    return Math.max(...ests.map((x) => x.estimated_attendance || 0)) >= e.capacity;
-  }).length;
 
   const allTimes = [];
   [...events, ...tasks, ...reports, ...interests, ...estimates, ...(decisions || [])].forEach((r) => {
@@ -216,10 +232,12 @@ function operationalMetrics({ events, tasks, reports, interests, estimates, deci
   const lastUpdate = allTimes.length ? allTimes.sort().reverse()[0] : null;
 
   return {
-    activeEventCount: activeEvents.length,
-    serviceCapacity,
-    activeInterest,
-    pastDueTaskCount: pastDueTasks.length,
+    activeEventCount: truncated.events ? null : activeEvents.length,
+    serviceCapacity: truncated.events ? null : serviceCapacity,
+    capacityMissingEvents: truncated.events ? null : capacityMissingEvents,
+    activeInterest: truncated.interests ? null : activeInterest,
+    interestMissingRecords: truncated.interests ? null : interestMissingRecords,
+    pastDueTaskCount: truncated.tasks ? null : pastDueTasks.length,
     missingReports,
     staleReports,
     dataCompleteness,
@@ -263,6 +281,9 @@ const recentDecisions = (decisions, events) => {
 };
 
 export default async function(req) {
+  // Set once the request is known to be the Dashboard summary, so a failure can
+  // answer with a safe message instead of raw backend error text.
+  let dashboardRequest = false;
   try {
     const base44 = createClientFromRequest(req);
     // Unauthenticated or invalid-token calls are rejected before any data is
@@ -315,38 +336,46 @@ export default async function(req) {
     // authenticated Base44 session — a role or user id in the request body is
     // ignored — and only that role's data is read and returned.
     if (action === 'dashboard') {
+      dashboardRequest = true;
       const role = user.role;
       // Residents (and any other role) receive no operational dashboard data.
       if (!DASHBOARD_ROLES.includes(role)) {
         return Response.json({ role, scope: 'none' });
       }
 
-      const dashboardRows = (entity, filter) => listRows(base44, SCHEMA[entity].table, {
-        filter: filter || null,
-        order: 'created_at',
-        ascending: false,
-        limit: DASHBOARD_LIMIT,
-      });
+      // One row beyond the window is requested, so a full window is detected
+      // rather than assumed. A list that came back full is a partial view and
+      // the figures derived from it are reported as unknown, never as a
+      // confident smaller number.
+      const dashboardRows = async (entity, filter) => {
+        const rows = await listRows(base44, SCHEMA[entity].table, {
+          filter: filter || null,
+          order: 'created_at',
+          ascending: false,
+          limit: DASHBOARD_LIMIT + 1,
+        });
+        return { rows: rows.slice(0, DASHBOARD_LIMIT), truncated: rows.length > DASHBOARD_LIMIT };
+      };
 
       if (role === 'community_leader') {
         // Own work only. Ownership is taken from the authenticated session id,
         // never from a browser-supplied identifier.
-        const [events, tasks, reports, interests] = await Promise.all([
+        const [eventsSrc, tasksSrc, reportsSrc, interestsSrc] = await Promise.all([
           dashboardRows('event'),
           dashboardRows('outreach_task', { community_leader_id: user.id }),
           dashboardRows('outreach_report', { community_leader_id: user.id, is_deleted: false }),
           dashboardRows('interest_record', { created_by_id: user.id }),
         ]);
-        const mine = events.filter((e) => (e.community_leader_ids || []).includes(user.id));
+        const mine = eventsSrc.rows.filter((e) => (e.community_leader_ids || []).includes(user.id));
         return Response.json({
           role,
           scope: 'own',
-          metrics: leaderMetrics({ tasks, reports, interests }),
+          metrics: leaderMetrics({ tasks: tasksSrc.rows, reports: reportsSrc.rows, interests: interestsSrc.rows }),
           upcomingEvents: upcomingEvents(mine),
         });
       }
 
-      const [events, tasks, reports, interests, estimates, decisions] = await Promise.all([
+      const [eventsSrc, tasksSrc, reportsSrc, interestsSrc, estimatesSrc, decisionsSrc] = await Promise.all([
         dashboardRows('event'),
         dashboardRows('outreach_task'),
         dashboardRows('outreach_report', { is_deleted: false }),
@@ -354,14 +383,31 @@ export default async function(req) {
         dashboardRows('estimate_snapshot'),
         dashboardRows('outreach_decision'),
       ]);
+      const rows = {
+        events: eventsSrc.rows,
+        tasks: tasksSrc.rows,
+        reports: reportsSrc.rows,
+        interests: interestsSrc.rows,
+        estimates: estimatesSrc.rows,
+        decisions: decisionsSrc.rows,
+      };
+      const truncated = {
+        events: eventsSrc.truncated,
+        tasks: tasksSrc.truncated,
+        reports: reportsSrc.truncated,
+        interests: interestsSrc.truncated,
+        estimates: estimatesSrc.truncated,
+      };
+      const partial = Object.values(truncated).some(Boolean);
 
       if (role === 'researcher') {
         // Aggregate figures only: no event, task, report or decision records,
         // and no participant identities or contact details leave the server.
-        const m = operationalMetrics({ events, tasks, reports, interests, estimates, decisions });
+        const m = operationalMetrics({ ...rows, truncated });
         return Response.json({
           role,
           scope: 'aggregate',
+          partial,
           metrics: {
             activeEventCount: m.activeEventCount,
             serviceCapacity: m.serviceCapacity,
@@ -394,16 +440,19 @@ export default async function(req) {
         listRows(base44, SCHEMA.attendance_outcome.table, { limit: 1000 }),
         countAttendanceByEvent(base44),
       ]);
+      const management = buildManagement({
+        ...rows,
+        outcomes, registrationCounts, deletedReports,
+      });
+      management.overview = overviewWithTruncation(management.overview, truncated);
       const payload = {
         role,
         scope: 'system',
-        metrics: operationalMetrics({ events, tasks, reports, interests, estimates, decisions }),
-        management: buildManagement({
-          events, tasks, reports, interests, estimates, decisions,
-          outcomes, registrationCounts, deletedReports,
-        }),
-        upcomingEvents: upcomingEvents(events),
-        recentDecisions: recentDecisions(decisions, events),
+        partial,
+        metrics: operationalMetrics({ ...rows, truncated }),
+        management,
+        upcomingEvents: upcomingEvents(rows.events),
+        recentDecisions: recentDecisions(rows.decisions, rows.events),
       };
       if (role === 'admin') {
         payload.audit = { deletedReportCount: deletedReports.length };
@@ -733,6 +782,13 @@ export default async function(req) {
 
     return Response.json({ error: 'Unknown action' }, { status: 400 });
   } catch (error) {
+    // Technical detail (database messages, table and column names, provider
+    // configuration) is logged server-side only. The Dashboard answer never
+    // carries it to the browser.
+    if (dashboardRequest) {
+      console.error('dashboard summary failed', error);
+      return Response.json({ error: 'Dashboard unavailable' }, { status: 500 });
+    }
     return Response.json({ error: error.message }, { status: 500 });
   }
 }

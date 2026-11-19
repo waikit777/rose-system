@@ -29,7 +29,8 @@ export default function ManagementOverview({ overview, role }) {
         </p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {cards.map((c) => <SummaryCard key={c.label} {...c} value={c.value ?? 0} />)}
+        {/* A count the backend could not confirm is shown as Unknown, never as 0. */}
+        {cards.map((c) => <SummaryCard key={c.label} {...c} value={c.value ?? 'Unknown'} />)}
       </div>
     </section>
   );

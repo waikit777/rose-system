@@ -18,15 +18,7 @@ import {
   CalendarDays, FileText, Flag, ClipboardList,
 } from 'lucide-react';
 import { roleLabel } from '@/lib/roles';
-
-const DECISION_LABELS = {
-  expand_capacity: 'Increase Outreach',
-  add_session: 'Increase Outreach',
-  limit_attendance: 'Reduce Outreach',
-  cancel: 'Pause Outreach',
-  reschedule: 'Review Later',
-};
-const decisionLabel = (t) => DECISION_LABELS[t] || 'Continue Outreach';
+import { decisionLabel } from '@/lib/decisions';
 
 function DashboardSkeleton() {
   return (
@@ -160,7 +152,22 @@ export default function Dashboard() {
   const management = summary.management || null;
   const upcoming = summary.upcomingEvents || [];
   const recentDecisions = summary.recentDecisions || [];
+  // A figure is printed only when the backend could confirm it; anything it
+  // could not determine reads Unknown rather than 0.
   const na = (v, suffix = '') => (v === null || v === undefined ? 'Unknown' : `${v}${suffix}`);
+  const capacitySub = [
+    metrics.activeEventCount != null ? `Across ${metrics.activeEventCount} active events` : null,
+    metrics.capacityMissingEvents > 0 ? `${metrics.capacityMissingEvents} with no capacity recorded` : null,
+  ].filter(Boolean).join(' · ') || 'Recorded capacity for active events';
+  const interestSub = metrics.demandVsCapacity != null
+    ? `${metrics.demandVsCapacity}% of capacity`
+    : (metrics.interestMissingRecords > 0 ? 'Some records have no confirmed figure' : 'Confirmed interest only');
+  const completeness = metrics.dataCompleteness != null
+    ? `${metrics.dataCompleteness}%`
+    : (metrics.pastDueTaskCount === 0 ? 'N/A' : 'Unknown');
+  const completenessSub = metrics.pastDueTaskCount == null
+    ? 'Cannot be calculated from the records available'
+    : (metrics.pastDueTaskCount ? 'Past-due tasks with reports' : 'No overdue tasks');
 
   return (
     <div className="space-y-8">
@@ -169,6 +176,12 @@ export default function Dashboard() {
         <h1 className="mt-1 break-words text-2xl font-semibold tracking-tight">Welcome back, {firstName}</h1>
         <p className="mt-1 text-sm text-muted-foreground">Here's your outreach &amp; demand overview for today.</p>
       </header>
+
+      {summary.partial && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+          Some figures show as Unknown because there are more records than this summary reads at once, so those totals cannot be confirmed.
+        </p>
+      )}
 
       {management && (
         <>
@@ -196,10 +209,10 @@ export default function Dashboard() {
           <p className="text-xs text-muted-foreground">Data captured directly from events, outreach and reports. Missing values are shown as Unknown, not zero.</p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-          <SummaryCard icon={Users} iconClass="bg-rose-100 text-rose-600" label="Service Capacity" value={na(metrics.serviceCapacity)} sub={`Across ${metrics.activeEventCount ?? 0} active events`} />
-          <SummaryCard icon={TrendingUp} iconClass="bg-emerald-100 text-emerald-600" label="Active Interest" value={na(metrics.activeInterest)} sub={metrics.demandVsCapacity != null ? `${metrics.demandVsCapacity}% of capacity` : 'Confirmed interest only'} />
-          <SummaryCard icon={AlertCircle} iconClass="bg-amber-100 text-amber-600" label="Missing Reports" value={metrics.missingReports} sub="Past-due tasks, no report" />
-          <SummaryCard icon={Clock} iconClass="bg-orange-100 text-orange-600" label="Stale Reports" value={metrics.staleReports} sub="Unreviewed over 7 days" />
+          <SummaryCard icon={Users} iconClass="bg-rose-100 text-rose-600" label="Service Capacity" value={na(metrics.serviceCapacity)} sub={capacitySub} />
+          <SummaryCard icon={TrendingUp} iconClass="bg-emerald-100 text-emerald-600" label="Active Interest" value={na(metrics.activeInterest)} sub={interestSub} />
+          <SummaryCard icon={AlertCircle} iconClass="bg-amber-100 text-amber-600" label="Missing Reports" value={na(metrics.missingReports)} sub="Past-due tasks, no report" />
+          <SummaryCard icon={Clock} iconClass="bg-orange-100 text-orange-600" label="Stale Reports" value={na(metrics.staleReports)} sub="Unreviewed over 7 days" />
           <SummaryCard icon={History} iconClass="bg-blue-100 text-blue-600" label="Last Update" value={relativeTime(metrics.lastUpdate)} sub="Most recent activity" />
         </div>
       </section>
@@ -210,9 +223,9 @@ export default function Dashboard() {
           <p className="text-xs text-muted-foreground">Derived from the recorded facts above, not stored directly.</p>
         </div>
         <div className="grid gap-4 sm:grid-cols-3">
-          <SummaryCard icon={Gauge} iconClass="bg-blue-100 text-blue-600" label="Data Completeness" value={metrics.dataCompleteness != null ? `${metrics.dataCompleteness}%` : 'N/A'} sub={metrics.pastDueTaskCount ? 'Past-due tasks with reports' : 'No overdue tasks'} />
-          <SummaryCard icon={BarChart3} iconClass="bg-emerald-100 text-emerald-600" label="Demand vs Capacity" value={na(metrics.demandVsCapacity, '%')} sub="Active interest / capacity" />
-          <SummaryCard icon={Flame} iconClass="bg-orange-100 text-orange-600" label="Capacity Risk" value={metrics.capacityRiskEvents} sub="Events near or over capacity" />
+          <SummaryCard icon={Gauge} iconClass="bg-blue-100 text-blue-600" label="Data Completeness" value={completeness} sub={completenessSub} />
+          <SummaryCard icon={BarChart3} iconClass="bg-emerald-100 text-emerald-600" label="Demand vs Capacity" value={na(metrics.demandVsCapacity, '%')} sub={metrics.demandVsCapacity == null ? 'Unknown while capacity or interest is incomplete' : 'Active interest / capacity'} />
+          <SummaryCard icon={Flame} iconClass="bg-orange-100 text-orange-600" label="Capacity Risk" value={na(metrics.capacityRiskEvents)} sub="Events near or over capacity" />
         </div>
       </section>
 

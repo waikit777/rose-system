@@ -48,6 +48,30 @@ function demandFor(event, interestByEvent, estimateByEvent, registrationCounts) 
   return candidates.length ? Math.max(...candidates) : null;
 }
 
+// A count derived from a list that came back full is a partial view, not a
+// confirmed zero. Those counts are reported as unknown (null) so the Dashboard
+// can say so instead of showing a smaller number.
+export function overviewWithTruncation(overview, truncated = {}) {
+  const out = { ...overview };
+  if (truncated.events) {
+    out.activeEvents = null;
+    out.upcomingEvents = null;
+    out.capacityRiskEvents = null;
+    out.attendancePending = null;
+  }
+  if (truncated.tasks) {
+    out.pendingTasks = null;
+    out.overdueTasks = null;
+    out.missingReports = null;
+  }
+  if (truncated.reports) {
+    out.missingReports = null;
+    out.staleReports = null;
+  }
+  if (truncated.estimates) out.capacityRiskEvents = null;
+  return out;
+}
+
 export function buildManagement({
   events = [],
   tasks = [],
