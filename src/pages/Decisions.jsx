@@ -165,7 +165,7 @@ export default function Decisions() {
 
   if (error) {
     return (
-      <PageShell title="Outreach Decisions" description="A clear log of outreach decisions and their review status.">
+      <PageShell title="Decisions" description="A clear log of outreach decisions and their review status.">
         <ErrorState
           permission={isPermissionError(error)}
           title={isPermissionError(error) ? 'You do not have permission to view this information.' : "We couldn't load the outreach decisions."}
@@ -178,7 +178,7 @@ export default function Decisions() {
 
   return (
     <PageShell
-      title="Outreach Decisions"
+      title="Decisions"
       description={isCoordinator ? 'A clear log of outreach decisions. The coordinator owns every decision.' : 'Decisions made by coordinators affecting your events.'}
       actions={isCoordinator && <Button onClick={() => { setEditing(null); setOpen(true); }} className="bg-rose-600 hover:bg-rose-700"><Plus className="h-4 w-4 mr-2" />Record Decision</Button>}
     >

@@ -10,7 +10,7 @@ import EventForm from '@/components/events/EventForm';
 import EventRegistrationCard from '@/components/events/EventRegistrationCard';
 import EventCover from '@/components/events/EventCover';
 import EventLocationDetails from '@/components/events/EventLocationDetails';
-import { Pencil, CalendarDays, Users, FileText, ClipboardList, ArrowLeft, Inbox, Tag } from 'lucide-react';
+import { Pencil, CalendarDays, Users, FileText, ClipboardList, Inbox, Tag } from 'lucide-react';
 import { NO_CATEGORY_LABEL } from '@/lib/eventCategories';
 import { useToast } from '@/components/ui/use-toast';
 import ErrorState from '@/components/ErrorState';
@@ -96,7 +96,7 @@ export default function EventDetail() {
 
   if (loading) {
     return (
-      <PageShell title="Event">
+      <PageShell title="Event" breadcrumbs={[{ label: 'Events', to: '/events' }, { label: 'Event' }]}>
         <div className="space-y-4" role="status" aria-busy="true">
           <span className="sr-only">Loading event</span>
           <div className="h-48 animate-pulse rounded-xl border bg-white sm:h-64" aria-hidden="true" />
@@ -111,25 +111,21 @@ export default function EventDetail() {
 
   if (error) {
     return (
-      <PageShell title="Event">
+      <PageShell title="Event" breadcrumbs={[{ label: 'Events', to: '/events' }, { label: 'Event' }]}>
         <ErrorState
           permission={isPermissionError(error)}
           title={isPermissionError(error) ? 'You do not have permission to view this information.' : "We couldn't load this event."}
           description={isPermissionError(error) ? 'Ask a coordinator if you need access to this event.' : 'Please check your connection and try again.'}
           onRetry={load}
         />
-        <div className="mt-4">
-          <Button asChild variant="outline"><Link to="/events"><ArrowLeft className="mr-2 h-4 w-4" aria-hidden="true" />Back to Events</Link></Button>
-        </div>
       </PageShell>
     );
   }
 
   if (!event) {
     return (
-      <PageShell title="Event not found">
+      <PageShell title="Event not found" breadcrumbs={[{ label: 'Events', to: '/events' }, { label: 'Event not found' }]}>
         <Card className="shadow-sm"><CardContent className="py-10 text-center text-muted-foreground">This event could not be found.</CardContent></Card>
-        <Button asChild variant="outline" className="mt-4"><Link to="/events"><ArrowLeft className="mr-2 h-4 w-4" />Back to Events</Link></Button>
       </PageShell>
     );
   }
@@ -140,13 +136,10 @@ export default function EventDetail() {
   if (isResident) {
     return (
       <PageShell
+        breadcrumbs={[{ label: 'Events', to: '/events' }, { label: event.title }]}
         title={event.title}
         description={event.description || 'No description provided.'}
       >
-        <div className="mb-4">
-          <Button asChild variant="ghost" size="sm"><Link to="/events"><ArrowLeft className="mr-1 h-4 w-4" />Back to Events</Link></Button>
-        </div>
-
         <div className="mb-4 overflow-hidden rounded-xl border shadow-sm">
           <EventCover event={event} className="h-48 sm:h-64" iconClassName="h-9 w-9" />
         </div>
@@ -202,6 +195,7 @@ export default function EventDetail() {
 
   return (
     <PageShell
+      breadcrumbs={[{ label: 'Events', to: '/events' }, { label: event.title }]}
       title={event.title}
       description={event.description || 'No description provided.'}
       actions={
@@ -211,10 +205,6 @@ export default function EventDetail() {
         </div>
       }
     >
-      <div className="mb-4">
-        <Button asChild variant="ghost" size="sm"><Link to="/events"><ArrowLeft className="mr-1 h-4 w-4" />Back to Events</Link></Button>
-      </div>
-
       <div className="mb-4 overflow-hidden rounded-xl border shadow-sm">
         <EventCover event={event} className="h-48 sm:h-64" iconClassName="h-9 w-9" />
       </div>

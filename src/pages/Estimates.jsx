@@ -124,7 +124,7 @@ export default function Estimates() {
 
   if (error) {
     return (
-      <PageShell title="Attendance Estimates" description="Transparent low, base and high attendance scenarios from configurable rates.">
+      <PageShell title="Estimates" description="Low, base and high attendance scenarios from configurable rates, with an optional AI comparison against past events.">
         <ErrorState
           permission={isPermissionError(error)}
           title={isPermissionError(error) ? 'You do not have permission to view this information.' : "We couldn't load the attendance estimates."}
@@ -137,8 +137,8 @@ export default function Estimates() {
 
   return (
     <PageShell
-      title="Attendance Estimates"
-      description="Transparent low, base and high attendance scenarios from configurable rates, plus an optional AI historical comparison for Coordinators and Admins."
+      title="Estimates"
+      description="Low, base and high attendance scenarios from configurable rates, with an optional AI comparison against past events."
     >
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <SummaryCard icon={ThumbsUp} iconClass="bg-emerald-100 text-emerald-600" label="Active Interest" value={na(activeInterestTotal)} />

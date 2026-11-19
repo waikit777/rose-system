@@ -15,10 +15,9 @@ import { relativeTime } from '@/lib/relativeTime';
 import {
   Users, TrendingUp, AlertCircle, Flame, Clock, History, Gauge, BarChart3,
   CalendarPlus, UserPlus, ThumbsUp, ClipboardCheck,
-  CalendarDays, FileText, Flag, ClipboardList, Settings,
+  CalendarDays, FileText, Flag, ClipboardList,
 } from 'lucide-react';
-
-const ROLE_LABEL = { coordinator: 'Coordinator', community_leader: 'Community Leader', researcher: 'Researcher' };
+import { roleLabel } from '@/lib/roles';
 
 const DECISION_LABELS = {
   expand_capacity: 'Increase Outreach',
@@ -46,25 +45,30 @@ function DashboardSkeleton() {
 }
 
 function RoleDashboard({ role, firstName }) {
+  // Shortcuts only — each one leads to a page this role is already authorised
+  // to open, and the menu remains the full list.
   const actions = {
     community_leader: [
-      { to: '/tasks', icon: ClipboardList, label: 'My Tasks', color: 'bg-rose-500' },
-      { to: '/reports', icon: FileText, label: 'Submit a Report', color: 'bg-blue-500' },
-      { to: '/decisions', icon: Flag, label: 'Decisions', color: 'bg-emerald-500' },
-      { to: '/aggregate', icon: BarChart3, label: 'Research Summary', color: 'bg-amber-500' },
+      { to: '/tasks', icon: ClipboardList, label: 'View Assigned Tasks', color: 'bg-rose-500' },
+      { to: '/reports', icon: FileText, label: 'Submit Outreach Report', color: 'bg-blue-500' },
     ],
     researcher: [
-      { to: '/aggregate', icon: BarChart3, label: 'Research Summary', color: 'bg-rose-500' },
-      { to: '/settings', icon: Settings, label: 'Settings', color: 'bg-blue-500' },
+      { to: '/aggregate', icon: BarChart3, label: 'View Research Summary', color: 'bg-rose-500' },
     ],
   }[role] || [];
+
+  const guidance = {
+    community_leader: 'Your assigned tasks and reports are grouped under Outreach & Demand in the menu.',
+    researcher: 'The privacy-protected research summary is grouped under Analysis in the menu.',
+  }[role] || 'Use the menu to navigate the system.';
 
   return (
     <div className="space-y-8">
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight">Welcome, {firstName}</h1>
+        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Dashboard</p>
+        <h1 className="mt-1 break-words text-2xl font-semibold tracking-tight">Welcome, {firstName}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          You are signed in as a {ROLE_LABEL[role]}. Use the menu to navigate the system.
+          Signed in as a {roleLabel(role)}. {guidance}
         </p>
       </header>
       <section>
@@ -109,7 +113,8 @@ export default function Dashboard() {
 
   const header = (
     <header>
-      <h1 className="break-words text-xl font-semibold tracking-tight sm:text-2xl">Welcome back, {firstName}</h1>
+      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Dashboard</p>
+      <h1 className="mt-1 break-words text-xl font-semibold tracking-tight sm:text-2xl">Welcome back, {firstName}</h1>
       <p className="mt-1 text-sm text-muted-foreground">Here's your outreach &amp; demand overview for today.</p>
     </header>
   );
@@ -160,7 +165,8 @@ export default function Dashboard() {
   return (
     <div className="space-y-8">
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight">Welcome back, {firstName}</h1>
+        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Dashboard</p>
+        <h1 className="mt-1 break-words text-2xl font-semibold tracking-tight">Welcome back, {firstName}</h1>
         <p className="mt-1 text-sm text-muted-foreground">Here's your outreach &amp; demand overview for today.</p>
       </header>
 

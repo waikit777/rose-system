@@ -1,37 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '@/lib/AuthContext';
-import {
-  Menu, X, LayoutDashboard, CalendarDays, ClipboardList, FileText,
-  ThumbsUp, Gauge, Flag, Users, BarChart3, Settings as SettingsIcon, LogOut, Heart,
-} from 'lucide-react';
+import { Menu, X, LogOut, Heart } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { userDisplayName, userAvatarUrl } from '@/lib/userName';
 import UserAvatar from '@/components/UserAvatar';
-import { accessRole, roleLabel } from '@/lib/roles';
-
-const NAV = [
-  { label: 'Dashboard', path: '/', icon: LayoutDashboard, roles: ['coordinator', 'community_leader', 'researcher'] },
-  { label: 'Events', path: '/events', icon: CalendarDays, roles: ['coordinator', 'user'] },
-  { label: 'Outreach Tasks', path: '/tasks', icon: ClipboardList, roles: ['coordinator', 'community_leader'] },
-  { label: 'Outreach Reports', path: '/reports', icon: FileText, roles: ['coordinator', 'community_leader'] },
-  { label: 'Interest Records', path: '/interest', icon: ThumbsUp, roles: ['coordinator', 'community_leader'] },
-  { label: 'Estimates', path: '/demand', icon: Gauge, roles: ['coordinator'] },
-  { label: 'Decisions', path: '/decisions', icon: Flag, roles: ['coordinator', 'community_leader'] },
-  { label: 'Attendance', path: '/attendance', icon: Users, roles: ['coordinator'] },
-  { label: 'Research Summary', path: '/aggregate', icon: BarChart3, roles: ['coordinator', 'community_leader', 'researcher'] },
-  { label: 'Settings', path: '/settings', icon: SettingsIcon, roles: ['coordinator', 'community_leader', 'researcher', 'user'] },
-];
+import { roleLabel } from '@/lib/roles';
+import { navSections, activeNavKey } from '@/lib/navigation';
 
 export default function AppLayout() {
   const { user, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const menuButtonRef = useRef(null);
   const closeButtonRef = useRef(null);
-  const location = useLocation();
-  // Navigation scope: administrators work in the coordinator workspace.
-  const navRole = accessRole(user?.role) || 'researcher';
-  const items = NAV.filter((n) => n.roles.includes(navRole));
+  const { pathname, hash } = useLocation();
+
+  // Navigation scope: administrators work in the coordinator workspace. The
+  // sections and the current item are resolved in one place so the sidebar,
+  // the drawer and the active state always agree.
+  const sections = navSections(user?.role);
+  const activeKey = activeNavKey(sections, pathname, hash);
 
   // Mobile drawer behaviour: Escape closes it, the page behind it does not
   // scroll, focus moves into the drawer, and returns to the menu button on close.
@@ -53,52 +41,65 @@ export default function AppLayout() {
     menuButtonRef.current?.focus();
   };
 
-  const isActive = (item) => {
-    if (location.pathname !== item.path) return false;
-    if (item.hash) return location.hash === `#${item.hash}`;
-    return true;
-  };
-
   const SidebarContent = (
     <div className="flex h-full flex-col bg-white">
       <div className="flex h-16 items-center gap-2.5 border-b border-border px-5">
         <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-600 text-white">
-          <Heart className="h-5 w-5" />
+          <Heart className="h-5 w-5" aria-hidden="true" />
         </div>
-        <div className="leading-tight">
+        <div className="min-w-0 leading-tight">
           <div className="font-semibold tracking-tight">ROSE</div>
           <div className="text-[11px] text-muted-foreground">Outreach &amp; Demand Planning</div>
         </div>
       </div>
 
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Main navigation">
-        {items.map((item) => {
-          const Icon = item.icon;
-          const active = isActive(item);
-          return (
-            <Link
-              key={item.label}
-              to={item.hash ? `${item.path}#${item.hash}` : item.path}
-              onClick={() => { if (mobileOpen) setMobileOpen(false); }}
-              aria-current={active ? 'page' : undefined}
-              className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-1 ${
-                active
-                  ? 'bg-rose-600 font-medium text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-rose-50 hover:text-rose-700'
-              }`}
-            >
-              <Icon className="h-4 w-4" aria-hidden="true" />
-              {item.label}
-            </Link>
-          );
-        })}
+      <nav className="flex-1 overflow-y-auto px-3 py-3" aria-label="Main navigation">
+        {sections.map((section, index) => (
+          <div key={section.title} className={index === 0 ? '' : 'mt-1'}>
+            <h2 className={`px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400 ${index === 0 ? 'pt-0' : 'pt-3'}`}>
+              {section.title}
+            </h2>
+            <ul className="space-y-0.5">
+              {section.items.map((item) => {
+                const Icon = item.icon;
+                const active = item.key === activeKey;
+                return (
+                  <li key={item.key}>
+                    <Link
+                      to={item.hash ? `${item.path}#${item.hash}` : item.path}
+                      onClick={() => { if (mobileOpen) setMobileOpen(false); }}
+                      aria-current={active ? 'page' : undefined}
+                      className={`relative flex items-start gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-1 ${
+                        active
+                          ? 'bg-rose-600 font-medium text-white shadow-sm'
+                          : 'text-slate-600 hover:bg-rose-50 hover:text-rose-700'
+                      }`}
+                    >
+                      {/* Current page is marked by a bar and a weight change as
+                          well as colour, so it does not rely on colour alone. */}
+                      {active && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-white"
+                        />
+                      )}
+                      <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span className="min-w-0 break-words text-left leading-5">{item.label}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
       </nav>
 
       <div className="border-t border-border p-3">
         <Link
           to="/settings"
           onClick={() => { if (mobileOpen) setMobileOpen(false); }}
-          className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-muted"
+          aria-current={activeKey === 'settings' ? 'page' : undefined}
+          className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-1"
         >
           <UserAvatar name={userDisplayName(user)} url={userAvatarUrl(user)} className="h-9 w-9 text-xs" />
           <div className="min-w-0 flex-1 leading-tight">

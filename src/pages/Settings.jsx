@@ -8,9 +8,9 @@ import ProfileForm from '@/components/settings/ProfileForm';
 import UserManagement from '@/components/settings/UserManagement';
 import { LogOut, UserCircle, Shield, Bell, KeyRound, Users } from 'lucide-react';
 
-function Section({ icon: Icon, title, children, className }) {
+function Section({ icon: Icon, title, children, className, id }) {
   return (
-    <Card className={`shadow-sm ${className || ''}`}>
+    <Card id={id} className={`scroll-mt-20 shadow-sm ${className || ''}`}>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base"><Icon className="h-4 w-4" />{title}</CardTitle>
       </CardHeader>
@@ -31,7 +31,7 @@ export default function Settings() {
         </Section>
 
         {isAdmin && (
-          <Section icon={Users} title="User Management" className="lg:col-span-2">
+          <Section id="user-management" icon={Users} title="User Management" className="lg:col-span-2">
             <UserManagement />
           </Section>
         )}
