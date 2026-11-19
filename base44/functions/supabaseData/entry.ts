@@ -9,6 +9,7 @@ import {
 } from '../../shared/attendanceOutcome.ts';
 import { countWalkInsByEvent, countWalkInsForEvent } from '../../shared/eventWalkins.ts';
 import { buildRecentActivity } from '../../shared/attendanceActivity.ts';
+import { buildManagement } from '../../shared/dashboardManagement.ts';
 import { normalizeEventImageFields } from '../../shared/eventImages.ts';
 
 // Role-enforced data access for the NGO schema in Supabase.
@@ -374,23 +375,37 @@ export default async function(req) {
         });
       }
 
-      // Administrator / Coordinator: system-wide operational summary.
+      // Administrator / Coordinator: system-wide operational summary plus the
+      // management overview. Needs-attention items and the activity feed are
+      // derived server-side from the same authorised rows; only counts, record
+      // titles and timestamps are returned — never participant-level data.
+      // The removed-report audit trail stays Administrator-only, so a
+      // Coordinator never receives it.
+      let deletedReports = [];
+      if (role === 'admin') {
+        deletedReports = await listRows(base44, SCHEMA.outreach_report.table, {
+          filter: { is_deleted: true },
+          select: 'id,event_id,created_at,updated_at',
+          limit: 500,
+        });
+      }
+      const [outcomes, registrationCounts] = await Promise.all([
+        listRows(base44, SCHEMA.attendance_outcome.table, { limit: 1000 }),
+        countAttendanceByEvent(base44),
+      ]);
       const payload = {
         role,
         scope: 'system',
         metrics: operationalMetrics({ events, tasks, reports, interests, estimates, decisions }),
+        management: buildManagement({
+          events, tasks, reports, interests, estimates, decisions,
+          outcomes, registrationCounts, deletedReports,
+        }),
         upcomingEvents: upcomingEvents(events),
         recentDecisions: recentDecisions(decisions, events),
       };
       if (role === 'admin') {
-        // Administrator-only governance signal: reports removed from the
-        // operational view. Coordinators never receive it.
-        const deleted = await listRows(base44, SCHEMA.outreach_report.table, {
-          filter: { is_deleted: true },
-          select: 'id',
-          limit: 500,
-        });
-        payload.audit = { deletedReportCount: deleted.length };
+        payload.audit = { deletedReportCount: deletedReports.length };
       }
       return Response.json(payload);
     }

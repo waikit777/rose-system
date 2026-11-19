@@ -5,6 +5,10 @@ import { useAuth } from '@/lib/AuthContext';
 import SummaryCard from '@/components/dashboard/SummaryCard';
 import QuickAction from '@/components/dashboard/QuickAction';
 import Panel from '@/components/dashboard/Panel';
+import ManagementOverview from '@/components/dashboard/ManagementOverview';
+import NeedsAttention from '@/components/dashboard/NeedsAttention';
+import RecentActivity from '@/components/dashboard/RecentActivity';
+import { relativeTime } from '@/lib/relativeTime';
 import {
   Users, TrendingUp, AlertCircle, Flame, Clock, History, Gauge, BarChart3,
   CalendarPlus, UserPlus, ThumbsUp, ClipboardCheck,
@@ -70,19 +74,6 @@ function RoleDashboard({ role, firstName }) {
   );
 }
 
-const relativeTime = (ts) => {
-  if (!ts) return 'Unknown';
-  const diff = Date.now() - new Date(ts).getTime();
-  if (diff < 0) return 'just now';
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  return `${days}d ago`;
-};
-
 export default function Dashboard() {
   const { user } = useAuth();
   const role = (user?.role === 'admin' ? 'coordinator' : user?.role) || 'researcher';
@@ -121,6 +112,7 @@ export default function Dashboard() {
   // Every figure and record below is what the authorised backend response
   // contains for this role.
   const metrics = summary.metrics || {};
+  const management = summary.management || null;
   const upcoming = summary.upcomingEvents || [];
   const recentDecisions = summary.recentDecisions || [];
   const na = (v, suffix = '') => (v === null || v === undefined ? 'Unknown' : `${v}${suffix}`);
@@ -131,6 +123,16 @@ export default function Dashboard() {
         <h1 className="text-2xl font-semibold tracking-tight">Welcome back, {firstName}</h1>
         <p className="mt-1 text-sm text-muted-foreground">Here's your outreach &amp; demand overview for today.</p>
       </header>
+
+      {management && (
+        <>
+          <ManagementOverview overview={management.overview} role={summary.role} />
+          <div className="grid gap-4 lg:grid-cols-2">
+            <NeedsAttention items={management.needsAttention || []} />
+            <RecentActivity items={management.activity || []} />
+          </div>
+        </>
+      )}
 
       <section>
         <h2 className="mb-3 text-base font-semibold">Quick Actions</h2>
