@@ -26,6 +26,23 @@ export async function listRows(base44, table, opts = {}) {
   return await res.json();
 }
 
+// Call a Postgres function (RPC) with the service_role key. The functions used
+// here take their own row locks, so a multi-step change (capacity check, claim,
+// promotion) happens inside one transaction rather than across separate calls.
+export async function rpc(base44, fn, args = {}) {
+  const { projectRef, serviceRoleKey } = await getSupabase(base44);
+  const res = await fetch(`${restBase(projectRef)}/rpc/${fn}`, {
+    method: 'POST',
+    headers: headers(serviceRoleKey),
+    body: JSON.stringify(args),
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!res.ok) throw new Error(`Supabase rpc ${fn} failed: ${res.status} ${await res.text()}`);
+  const data = await res.json();
+  if (Array.isArray(data)) return data;
+  return data ? [data] : [];
+}
+
 export async function createRow(base44, table, body) {
   const { projectRef, serviceRoleKey } = await getSupabase(base44);
   const res = await fetch(`${restBase(projectRef)}/${table}`, {

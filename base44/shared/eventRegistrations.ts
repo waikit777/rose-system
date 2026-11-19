@@ -16,6 +16,9 @@ const TABLE = 'rose_event_registrations';
 
 export const ACTIVE_STATUS = 'registered';
 export const CANCELLED_STATUS = 'cancelled';
+// A waiting-list entry holds no confirmed place: it is never counted towards
+// capacity, never issued a check-in token and never treated as an attendee.
+export const WAITLISTED_STATUS = 'waitlisted';
 
 // Registration rows for one user, optionally narrowed to a single event.
 export async function listRegistrationsForUser(base44, base44UserId, eventId) {

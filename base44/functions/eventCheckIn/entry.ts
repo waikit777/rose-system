@@ -4,6 +4,7 @@ import { listProfilesByIds } from '../../shared/userProfiles.ts';
 import {
   ACTIVE_STATUS,
   CANCELLED_STATUS,
+  WAITLISTED_STATUS,
   CHECKED_IN_STATUS,
   CHECK_IN_METHOD_MANUAL,
   CHECK_IN_METHOD_QR,
@@ -38,6 +39,8 @@ const MAX_TOKEN_LENGTH = 128;
 const OUTCOME = {
   invalid: { result: 'invalid', message: 'Invalid QR code' },
   cancelled: { result: 'cancelled', message: 'Registration cancelled — check-in not allowed' },
+  // A waiting-list entry holds no confirmed place, so it can never check in.
+  waitlisted: { result: 'not_registered', message: 'On the waiting list — check-in not allowed' },
   invalidState: {
     result: 'invalid_state',
     message: 'Check-in could not be completed. Please contact a coordinator.',
@@ -106,7 +109,12 @@ export default async function(req) {
       const mine = await listRegistrationsForUser(base44, user.id, eventId);
       const active = mine.find((row) => row.status === ACTIVE_STATUS);
       if (!active) {
-        return Response.json({ error: 'You have no active registration for this event' }, { status: 400 });
+        const waitlisted = mine.find((row) => row.status === WAITLISTED_STATUS);
+        return Response.json({
+          error: waitlisted
+            ? 'You are on the waiting list. A check-in QR code is issued once you are promoted to a confirmed registration.'
+            : 'You have no active registration for this event',
+        }, { status: 400 });
       }
 
       const event = await eventById(base44, eventId);
@@ -144,7 +152,9 @@ export default async function(req) {
       if (!registration) return Response.json(OUTCOME.invalid);
 
       if (registration.status !== ACTIVE_STATUS) {
-        return Response.json(registration.status === CANCELLED_STATUS ? OUTCOME.cancelled : OUTCOME.invalidState);
+        if (registration.status === CANCELLED_STATUS) return Response.json(OUTCOME.cancelled);
+        if (registration.status === WAITLISTED_STATUS) return Response.json(OUTCOME.waitlisted);
+        return Response.json(OUTCOME.invalidState);
       }
 
       const event = await eventById(base44, registration.event_id);
@@ -235,9 +245,9 @@ export default async function(req) {
         return Response.json({ error: 'This registration is not for the selected event' }, { status: 400 });
       }
       if (registration.status !== ACTIVE_STATUS) {
-        return Response.json(registration.status === CANCELLED_STATUS
-          ? { result: 'cancelled', message: 'Registration cancelled — check-in not allowed' }
-          : OUTCOME.invalidState);
+        if (registration.status === CANCELLED_STATUS) return Response.json(OUTCOME.cancelled);
+        if (registration.status === WAITLISTED_STATUS) return Response.json(OUTCOME.waitlisted);
+        return Response.json(OUTCOME.invalidState);
       }
 
       const event = await eventById(base44, eventId);

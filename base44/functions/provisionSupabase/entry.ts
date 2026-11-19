@@ -4,6 +4,252 @@ import { getSupabase } from '../../shared/supabaseClient.ts';
 // One-time provisioning: creates the NGO data tables in Supabase (public schema, rose_ prefix)
 // with RLS enabled. Coordinators/admins only. Idempotent (CREATE TABLE IF NOT EXISTS).
 // The rose_ prefix avoids collisions with any pre-existing tables in the project.
+// Event waiting list with automatic promotion. Every capacity decision runs
+// inside a function that locks the event row first, so a confirmed place can
+// never be oversold and a released place is offered to the waiting list before
+// any new registration. The functions are executable only by service_role.
+const WAITLIST_DDL = `
+ALTER TABLE public.rose_event_registrations ADD COLUMN IF NOT EXISTS waitlisted_at timestamptz;
+ALTER TABLE public.rose_event_registrations ADD COLUMN IF NOT EXISTS promoted_at timestamptz;
+CREATE INDEX IF NOT EXISTS rose_event_registrations_waitlist_idx
+  ON public.rose_event_registrations (event_id, waitlisted_at)
+  WHERE status = 'waitlisted';
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'rose_event_registrations_status_check')
+     AND NOT EXISTS (SELECT 1 FROM public.rose_event_registrations
+                     WHERE status NOT IN ('registered','waitlisted','cancelled')) THEN
+    ALTER TABLE public.rose_event_registrations
+      ADD CONSTRAINT rose_event_registrations_status_check
+      CHECK (status IN ('registered','waitlisted','cancelled'));
+  END IF;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.rose_register_place(p_event uuid, p_user text)
+RETURNS TABLE (outcome text, registration_id uuid)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+AS $fn$
+DECLARE
+  v_capacity integer;
+  v_event_status text;
+  v_registered integer;
+  v_row public.rose_event_registrations;
+  v_exists boolean;
+BEGIN
+  SELECT e.capacity, e.status INTO v_capacity, v_event_status
+    FROM public.rose_events e WHERE e.id = p_event FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT 'not_found'::text, NULL::uuid; RETURN;
+  END IF;
+  IF v_event_status IN ('cancelled','completed') THEN
+    RETURN QUERY SELECT 'closed'::text, NULL::uuid; RETURN;
+  END IF;
+  SELECT * INTO v_row FROM public.rose_event_registrations r
+    WHERE r.event_id = p_event AND r.base44_user_id = p_user;
+  v_exists := FOUND;
+  IF v_exists AND v_row.status = 'registered' THEN
+    RETURN QUERY SELECT 'already_registered'::text, v_row.id; RETURN;
+  END IF;
+  IF v_exists AND v_row.status = 'waitlisted' THEN
+    RETURN QUERY SELECT 'already_waitlisted'::text, v_row.id; RETURN;
+  END IF;
+  SELECT count(*) INTO v_registered FROM public.rose_event_registrations r
+    WHERE r.event_id = p_event AND r.status = 'registered';
+  IF v_capacity IS NOT NULL AND v_registered >= v_capacity THEN
+    RETURN QUERY SELECT 'full'::text, NULL::uuid; RETURN;
+  END IF;
+  IF v_exists THEN
+    UPDATE public.rose_event_registrations r
+       SET status = 'registered', registered_at = now(), waitlisted_at = NULL,
+           promoted_at = NULL, cancelled_at = NULL, check_in_status = 'not_checked_in',
+           checked_in_at = NULL, checked_in_by_user_id = NULL, check_in_method = NULL,
+           qr_token_hash = NULL, qr_issued_at = NULL, updated_at = now()
+     WHERE r.id = v_row.id
+     RETURNING * INTO v_row;
+  ELSE
+    INSERT INTO public.rose_event_registrations (event_id, base44_user_id, status, registered_at, updated_at)
+    VALUES (p_event, p_user, 'registered', now(), now())
+    RETURNING * INTO v_row;
+  END IF;
+  RETURN QUERY SELECT 'registered'::text, v_row.id;
+END;
+$fn$;
+
+CREATE OR REPLACE FUNCTION public.rose_join_waitlist(p_event uuid, p_user text)
+RETURNS TABLE (outcome text, registration_id uuid, waitlist_position integer)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+AS $fn$
+DECLARE
+  v_capacity integer;
+  v_event_status text;
+  v_registered integer;
+  v_row public.rose_event_registrations;
+  v_exists boolean;
+  v_position integer;
+BEGIN
+  SELECT e.capacity, e.status INTO v_capacity, v_event_status
+    FROM public.rose_events e WHERE e.id = p_event FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT 'not_found'::text, NULL::uuid, NULL::integer; RETURN;
+  END IF;
+  IF v_event_status IN ('cancelled','completed') THEN
+    RETURN QUERY SELECT 'closed'::text, NULL::uuid, NULL::integer; RETURN;
+  END IF;
+  SELECT * INTO v_row FROM public.rose_event_registrations r
+    WHERE r.event_id = p_event AND r.base44_user_id = p_user;
+  v_exists := FOUND;
+  IF v_exists AND v_row.status = 'registered' THEN
+    RETURN QUERY SELECT 'already_registered'::text, v_row.id, NULL::integer; RETURN;
+  END IF;
+  IF v_exists AND v_row.status = 'waitlisted' THEN
+    SELECT count(*) + 1 INTO v_position FROM public.rose_event_registrations r
+     WHERE r.event_id = p_event AND r.status = 'waitlisted'
+       AND (r.waitlisted_at < v_row.waitlisted_at
+            OR (r.waitlisted_at = v_row.waitlisted_at AND r.id < v_row.id));
+    RETURN QUERY SELECT 'already_waitlisted'::text, v_row.id, v_position; RETURN;
+  END IF;
+  SELECT count(*) INTO v_registered FROM public.rose_event_registrations r
+    WHERE r.event_id = p_event AND r.status = 'registered';
+  IF v_capacity IS NULL OR v_registered < v_capacity THEN
+    RETURN QUERY SELECT 'space_available'::text, NULL::uuid, NULL::integer; RETURN;
+  END IF;
+  IF v_exists THEN
+    UPDATE public.rose_event_registrations r
+       SET status = 'waitlisted', waitlisted_at = now(), promoted_at = NULL,
+           cancelled_at = NULL, updated_at = now()
+     WHERE r.id = v_row.id
+     RETURNING * INTO v_row;
+  ELSE
+    INSERT INTO public.rose_event_registrations (event_id, base44_user_id, status, waitlisted_at, updated_at)
+    VALUES (p_event, p_user, 'waitlisted', now(), now())
+    RETURNING * INTO v_row;
+  END IF;
+  SELECT count(*) + 1 INTO v_position FROM public.rose_event_registrations r
+   WHERE r.event_id = p_event AND r.status = 'waitlisted'
+     AND (r.waitlisted_at < v_row.waitlisted_at
+          OR (r.waitlisted_at = v_row.waitlisted_at AND r.id < v_row.id));
+  RETURN QUERY SELECT 'waitlisted'::text, v_row.id, v_position;
+END;
+$fn$;
+
+CREATE OR REPLACE FUNCTION public.rose_cancel_registration(p_event uuid, p_user text, p_candidates uuid[])
+RETURNS TABLE (outcome text, cancelled_status text, promoted_registration_id uuid, promoted_user_id text)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+AS $fn$
+DECLARE
+  v_capacity integer;
+  v_event_status text;
+  v_registered integer;
+  v_row public.rose_event_registrations;
+  v_next public.rose_event_registrations;
+  v_candidates uuid[];
+BEGIN
+  SELECT e.capacity, e.status INTO v_capacity, v_event_status
+    FROM public.rose_events e WHERE e.id = p_event FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT 'not_found'::text, NULL::text, NULL::uuid, NULL::text; RETURN;
+  END IF;
+  SELECT * INTO v_row FROM public.rose_event_registrations r
+    WHERE r.event_id = p_event AND r.base44_user_id = p_user;
+  IF NOT FOUND OR v_row.status NOT IN ('registered','waitlisted') THEN
+    RETURN QUERY SELECT 'no_active'::text, NULL::text, NULL::uuid, NULL::text; RETURN;
+  END IF;
+  IF v_row.check_in_status = 'checked_in' THEN
+    RETURN QUERY SELECT 'checked_in'::text, v_row.status, NULL::uuid, NULL::text; RETURN;
+  END IF;
+  UPDATE public.rose_event_registrations r
+     SET status = 'cancelled', cancelled_at = now(), updated_at = now()
+   WHERE r.id = v_row.id;
+  IF v_row.status <> 'registered' THEN
+    RETURN QUERY SELECT 'cancelled'::text, v_row.status, NULL::uuid, NULL::text; RETURN;
+  END IF;
+  IF v_event_status IN ('cancelled','completed') THEN
+    RETURN QUERY SELECT 'cancelled'::text, v_row.status, NULL::uuid, NULL::text; RETURN;
+  END IF;
+  SELECT count(*) INTO v_registered FROM public.rose_event_registrations r
+    WHERE r.event_id = p_event AND r.status = 'registered';
+  IF v_capacity IS NOT NULL AND v_registered >= v_capacity THEN
+    RETURN QUERY SELECT 'cancelled'::text, v_row.status, NULL::uuid, NULL::text; RETURN;
+  END IF;
+  v_candidates := COALESCE(p_candidates, ARRAY[]::uuid[]);
+  SELECT * INTO v_next FROM public.rose_event_registrations r
+    WHERE r.id = ANY(v_candidates) AND r.event_id = p_event AND r.status = 'waitlisted'
+    ORDER BY array_position(v_candidates, r.id)
+    LIMIT 1;
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT 'cancelled'::text, v_row.status, NULL::uuid, NULL::text; RETURN;
+  END IF;
+  UPDATE public.rose_event_registrations r
+     SET status = 'registered', registered_at = now(), promoted_at = now(),
+         check_in_status = 'not_checked_in', checked_in_at = NULL, checked_in_by_user_id = NULL,
+         check_in_method = NULL, qr_token_hash = NULL, qr_issued_at = NULL, updated_at = now()
+   WHERE r.id = v_next.id AND r.status = 'waitlisted'
+   RETURNING * INTO v_next;
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT 'cancelled'::text, v_row.status, NULL::uuid, NULL::text; RETURN;
+  END IF;
+  RETURN QUERY SELECT 'cancelled'::text, v_row.status, v_next.id, v_next.base44_user_id;
+END;
+$fn$;
+
+CREATE OR REPLACE FUNCTION public.rose_promote_waitlist(p_event uuid, p_candidates uuid[])
+RETURNS TABLE (promoted_registration_id uuid, promoted_user_id text)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+AS $fn$
+DECLARE
+  v_capacity integer;
+  v_event_status text;
+  v_registered integer;
+  v_next public.rose_event_registrations;
+  v_candidates uuid[];
+  v_guard integer := 0;
+BEGIN
+  SELECT e.capacity, e.status INTO v_capacity, v_event_status
+    FROM public.rose_events e WHERE e.id = p_event FOR UPDATE;
+  IF NOT FOUND OR v_event_status IN ('cancelled','completed') THEN
+    RETURN;
+  END IF;
+  v_candidates := COALESCE(p_candidates, ARRAY[]::uuid[]);
+  LOOP
+    v_guard := v_guard + 1;
+    EXIT WHEN v_guard > 500;
+    SELECT count(*) INTO v_registered FROM public.rose_event_registrations r
+      WHERE r.event_id = p_event AND r.status = 'registered';
+    EXIT WHEN v_capacity IS NOT NULL AND v_registered >= v_capacity;
+    SELECT * INTO v_next FROM public.rose_event_registrations r
+      WHERE r.id = ANY(v_candidates) AND r.event_id = p_event AND r.status = 'waitlisted'
+      ORDER BY array_position(v_candidates, r.id)
+      LIMIT 1;
+    EXIT WHEN NOT FOUND;
+    UPDATE public.rose_event_registrations r
+       SET status = 'registered', registered_at = now(), promoted_at = now(),
+           check_in_status = 'not_checked_in', checked_in_at = NULL, checked_in_by_user_id = NULL,
+           check_in_method = NULL, qr_token_hash = NULL, qr_issued_at = NULL, updated_at = now()
+     WHERE r.id = v_next.id AND r.status = 'waitlisted'
+     RETURNING * INTO v_next;
+    CONTINUE WHEN NOT FOUND;
+    promoted_registration_id := v_next.id;
+    promoted_user_id := v_next.base44_user_id;
+    RETURN NEXT;
+  END LOOP;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION public.rose_register_place(uuid, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.rose_register_place(uuid, text) FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rose_register_place(uuid, text) TO service_role;
+REVOKE ALL ON FUNCTION public.rose_join_waitlist(uuid, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.rose_join_waitlist(uuid, text) FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rose_join_waitlist(uuid, text) TO service_role;
+REVOKE ALL ON FUNCTION public.rose_cancel_registration(uuid, text, uuid[]) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.rose_cancel_registration(uuid, text, uuid[]) FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rose_cancel_registration(uuid, text, uuid[]) TO service_role;
+REVOKE ALL ON FUNCTION public.rose_promote_waitlist(uuid, uuid[]) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.rose_promote_waitlist(uuid, uuid[]) FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rose_promote_waitlist(uuid, uuid[]) TO service_role;
+`;
+
 const DDL = `
 CREATE TABLE IF NOT EXISTS public.rose_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -314,6 +560,7 @@ BEGIN
   END IF;
 END $$;
 
+${WAITLIST_DDL}
 NOTIFY pgrst, 'reload schema';
 `;
 

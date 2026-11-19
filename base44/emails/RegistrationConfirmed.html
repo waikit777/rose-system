@@ -1,0 +1,62 @@
+<mjml>
+  <mj-head>
+    <mj-title>Your place is confirmed for {{event_title}}</mj-title>
+    <mj-preview>A place became available and you have been moved from the waiting list to a confirmed registration.</mj-preview>
+    <mj-attributes>
+      <mj-all font-family="Arial, Helvetica, sans-serif" />
+      <mj-section background-color="#ffffff" padding="0 36px" />
+      <mj-text color="#0a0a0a" font-size="15px" line-height="1.6" padding="0" />
+      <mj-button background-color="#e11d48" color="#ffffff" border-radius="6px" font-weight="700" inner-padding="14px 28px" align="left" />
+      <mj-class name="label" color="#e11d48" font-size="11px" font-weight="700" letter-spacing="1px" text-transform="uppercase" />
+    </mj-attributes>
+  </mj-head>
+  <mj-body background-color="#ffffff">
+    <mj-section background-color="#e11d48" padding="24px 36px">
+      <mj-column>
+        <mj-image src="https://media.base44.com/images/public/6ace57880c58e68931f0779d/30ced1e02_logo.png" alt="ROSE" height="28px" align="left" padding="0 0 8px 0" />
+        <mj-text color="#ffffff" font-size="13px" font-weight="700" padding="0">ROSE Outreach &amp; Demand Planning System</mj-text>
+      </mj-column>
+    </mj-section>
+
+    <mj-section padding="40px 36px 8px 36px">
+      <mj-column>
+        <mj-text mj-class="label" padding="0 0 10px 0">Registration confirmed</mj-text>
+        <mj-text font-size="30px" line-height="1.2" font-weight="700" padding="0 0 12px 0">Your place is confirmed, {{first_name}}</mj-text>
+        <mj-text color="#4b5563" padding="0">A place became available for {{event_title}}, so you have been moved from the waiting list to a confirmed registration. You no longer need to do anything to keep it.</mj-text>
+      </mj-column>
+    </mj-section>
+
+    <mj-section padding="16px 36px 8px 36px">
+      <mj-column background-color="#ffffff" border="1px solid #e5e7eb" border-radius="6px" padding="20px 24px">
+        <mj-text mj-class="label" padding="0 0 12px 0">Event details</mj-text>
+        <mj-table cellpadding="0" cellspacing="0" role="presentation">
+          <tr>
+            <td style="padding:0 0 8px 0; color:#4b5563; font-size:13px; width:90px;">Event</td>
+            <td style="padding:0 0 8px 0; color:#0a0a0a; font-size:14px; font-weight:700;">{{event_title}}</td>
+          </tr>
+          <tr>
+            <td style="padding:0 0 8px 0; color:#4b5563; font-size:13px;">Date</td>
+            <td style="padding:0 0 8px 0; color:#0a0a0a; font-size:14px;">{{event_date}}</td>
+          </tr>
+          <tr>
+            <td style="padding:0; color:#4b5563; font-size:13px;">Venue</td>
+            <td style="padding:0; color:#0a0a0a; font-size:14px;">{{event_location}}</td>
+          </tr>
+        </mj-table>
+      </mj-column>
+    </mj-section>
+
+    <mj-section padding="24px 36px 40px 36px">
+      <mj-column>
+        <mj-text padding="0 0 18px 0">Open the event in ROSE to show your check-in QR code when you arrive.</mj-text>
+        <mj-button href="https://rose-reach-flow.base44.app/events">View your registration</mj-button>
+      </mj-column>
+    </mj-section>
+
+    <mj-section background-color="#f9fafb" padding="20px 36px">
+      <mj-column>
+        <mj-text color="#6b7280" font-size="12px" padding="0">You received this email because you joined the waiting list for this event in ROSE.</mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>

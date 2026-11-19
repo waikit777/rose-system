@@ -11,6 +11,7 @@ import { countWalkInsByEvent, countWalkInsForEvent } from '../../shared/eventWal
 import { buildRecentActivity } from '../../shared/attendanceActivity.ts';
 import { buildManagement } from '../../shared/dashboardManagement.ts';
 import { normalizeEventImageFields } from '../../shared/eventImages.ts';
+import { promoteAfterCapacityChange } from '../../shared/registrationWaitlist.ts';
 
 // Role-enforced data access for the NGO schema in Supabase.
 // Request: { entity, action, data?, id?, order?, ascending?, limit? }
@@ -699,6 +700,18 @@ export default async function(req) {
         if (derived) data.total_arrivals = total;
       }
       const item = await updateRow(base44, table, body.id, data);
+      // Raising an event's capacity frees places for the waiting list. The
+      // promotion runs in one locked transaction and only promotes residents
+      // who are still waiting and still eligible, so it is safe to run on every
+      // capacity edit; a failure here never fails the capacity change itself.
+      if (entity === 'event' && body.data && Object.prototype.hasOwnProperty.call(body.data, 'capacity')) {
+        try {
+          await promoteAfterCapacityChange(base44, body.id);
+        } catch {
+          // The capacity change stands; the next cancellation or capacity edit
+          // picks up the waiting list again.
+        }
+      }
       return Response.json({ item });
     }
 
