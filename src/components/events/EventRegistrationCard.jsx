@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/use-toast';
 import { Loader2, QrCode, UserCheck } from 'lucide-react';
 import CheckInQrDialog from '@/components/checkin/CheckInQrDialog';
+import ConfirmDialog from '@/components/ConfirmDialog';
+import { friendlyError } from '@/lib/formErrors';
 
 // Event registration panel.
 //
@@ -16,6 +18,7 @@ export default function EventRegistrationCard({ eventId, event, capacity, eventS
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -38,7 +41,11 @@ export default function EventRegistrationCard({ eventId, event, capacity, eventS
       toast({ title: action === 'register' ? 'Registered for this event' : 'Registration cancelled' });
       await load();
     } catch (e) {
-      toast({ variant: 'destructive', title: 'Could not update registration', description: e?.response?.data?.error || e?.message });
+      toast({
+        variant: 'destructive',
+        title: 'Could not update registration',
+        description: friendlyError(e, 'Your registration could not be updated. Please try again.'),
+      });
     } finally {
       setBusy(false);
     }
@@ -85,8 +92,8 @@ export default function EventRegistrationCard({ eventId, event, capacity, eventS
                   <Button variant="outline" className="w-full" disabled={busy} onClick={() => setQrOpen(true)}>
                     <QrCode className="mr-2 h-4 w-4" />Show Check-in QR
                   </Button>
-                  <Button variant="outline" className="w-full" disabled={busy} onClick={() => act('cancel')}>
-                    {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Cancel Registration
+                  <Button variant="outline" className="w-full" disabled={busy} onClick={() => setConfirmCancel(true)}>
+                    Cancel Registration
                   </Button>
                 </div>
               ) : full ? (
@@ -104,6 +111,17 @@ export default function EventRegistrationCard({ eventId, event, capacity, eventS
       {!readOnly && (
         <CheckInQrDialog open={qrOpen} onOpenChange={setQrOpen} eventId={eventId} event={event} />
       )}
+
+      <ConfirmDialog
+        open={confirmCancel}
+        onOpenChange={setConfirmCancel}
+        title="Cancel your registration?"
+        description="You will give up your place at this event. You can register again while places remain. Registrations that have already been checked in cannot be cancelled."
+        confirmLabel="Cancel Registration"
+        busyLabel="Cancelling..."
+        busy={busy}
+        onConfirm={async () => { await act('cancel'); setConfirmCancel(false); }}
+      />
     </div>
   );
 }

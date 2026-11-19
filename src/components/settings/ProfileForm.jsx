@@ -10,6 +10,7 @@ import ProfilePhoto from '@/components/settings/ProfilePhoto';
 import { GENDER_OPTIONS } from '@/lib/profileOptions';
 import { userDisplayName } from '@/lib/userName';
 import { roleLabel } from '@/lib/roles';
+import { friendlyError } from '@/lib/formErrors';
 import { Loader2, Save } from 'lucide-react';
 
 // Self-service profile form. Any authenticated role can edit ONLY their own
@@ -21,6 +22,7 @@ export default function ProfileForm() {
   const [displayName, setDisplayName] = useState('');
   const [gender, setGender] = useState('');
   const [saving, setSaving] = useState(false);
+  const [nameError, setNameError] = useState('');
 
   const storedName = (userDisplayName(user) || '').trim();
   const storedGender = user?.profile_gender || '';
@@ -38,9 +40,10 @@ export default function ProfileForm() {
   const onSave = async () => {
     const trimmed = displayName.trim();
     if (!trimmed) {
-      toast({ variant: 'destructive', title: 'Display name required', description: 'Please enter a display name.' });
+      setNameError('Enter a display name.');
       return;
     }
+    setNameError('');
     setSaving(true);
     try {
       await base44.functions.invoke('updateMyProfile', { display_name: trimmed, gender });
@@ -49,8 +52,8 @@ export default function ProfileForm() {
     } catch (e) {
       toast({
         variant: 'destructive',
-        title: 'Could not save',
-        description: e?.response?.data?.error || e?.message || 'Something went wrong.',
+        title: 'Could not save profile',
+        description: friendlyError(e, 'Your profile could not be saved. Please try again.'),
       });
     } finally {
       setSaving(false);
@@ -64,16 +67,20 @@ export default function ProfileForm() {
         <ProfilePhoto />
       </div>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="display-name">Display Name</Label>
+      <div className="space-y-1.5" data-field="display_name">
+        <Label htmlFor="display-name">
+          Display Name
+          <span className="ml-0.5 text-rose-600" aria-hidden="true">*</span>
+        </Label>
         <Input
           id="display-name"
           value={displayName}
-          onChange={(e) => setDisplayName(e.target.value)}
+          onChange={(e) => { setDisplayName(e.target.value); if (nameError) setNameError(''); }}
           maxLength={100}
           placeholder="Enter your display name"
           disabled={saving}
         />
+        {nameError && <p className="text-xs text-rose-600">{nameError}</p>}
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -88,7 +95,10 @@ export default function ProfileForm() {
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="gender">Gender</Label>
+        <Label htmlFor="gender">
+          Gender
+          <span className="ml-1 font-normal text-muted-foreground">(optional)</span>
+        </Label>
         <Select
           value={gender || 'unspecified'}
           onValueChange={(value) => setGender(value === 'unspecified' ? '' : value)}
@@ -109,7 +119,7 @@ export default function ProfileForm() {
       <div className="flex justify-end">
         <Button onClick={onSave} disabled={saving || !changed}>
           {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-          Save Changes
+          {saving ? 'Saving...' : 'Save Changes'}
         </Button>
       </div>
     </div>

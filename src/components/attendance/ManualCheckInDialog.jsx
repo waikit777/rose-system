@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import CheckInResult from '@/components/checkin/CheckInResult';
 import { Loader2, Search } from 'lucide-react';
+import { friendlyError } from '@/lib/formErrors';
 
 // Manual check-in desk for coordinators and admins.
 //
@@ -85,7 +86,7 @@ export default function ManualCheckInDialog({ open, onOpenChange, events, onChec
       data = res.data || { result: 'invalid_state', message: FAILED };
     } catch (e) {
       setBusyId(null);
-      setError(e?.response?.data?.error || FAILED);
+      setError(friendlyError(e, FAILED));
       return;
     }
     setBusyId(null);

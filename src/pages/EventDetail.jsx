@@ -12,6 +12,7 @@ import EventCover from '@/components/events/EventCover';
 import EventLocationDetails from '@/components/events/EventLocationDetails';
 import { Pencil, CalendarDays, Users, FileText, ClipboardList, ArrowLeft, Inbox, Tag } from 'lucide-react';
 import { NO_CATEGORY_LABEL } from '@/lib/eventCategories';
+import { useToast } from '@/components/ui/use-toast';
 
 const fetchList = (entity) =>
   base44.functions.invoke('supabaseData', { entity, action: 'list' }).then((r) => r.data?.items || []);
@@ -42,6 +43,7 @@ function Stat({ label, value }) {
 export default function EventDetail() {
   const { id } = useParams();
   const { user } = useAuth();
+  const { toast } = useToast();
   const isResident = user?.role === 'user';
   const [event, setEvent] = useState(null);
   const [tasks, setTasks] = useState([]);
@@ -78,6 +80,7 @@ export default function EventDetail() {
 
   const handleEdit = async (payload) => {
     await base44.functions.invoke('supabaseData', { entity: 'event', action: 'update', id, data: payload });
+    toast({ title: 'Event updated', description: 'Your changes have been saved.' });
     setOpen(false);
     await load();
   };

@@ -14,10 +14,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { EVENT_CATEGORIES } from '@/lib/eventCategories';
 import { HK_DISTRICTS, VENUE_TYPES, NO_LOCATION_LABEL } from '@/lib/eventLocations';
 import { userDisplayName } from '@/lib/userName';
+import { useToast } from '@/components/ui/use-toast';
+import { friendlyError } from '@/lib/formErrors';
+import ConfirmDialog from '@/components/ConfirmDialog';
 import { Plus, Pencil, Trash2, MapPin, Users, CalendarDays, Eye, Inbox, UserCheck } from 'lucide-react';
 
 export default function Events() {
   const { user } = useAuth();
+  const { toast } = useToast();
   const isCoordinator = user?.role === 'coordinator' || user?.role === 'admin';
   const isResident = user?.role === 'user';
   const [items, setItems] = useState([]);
@@ -29,6 +33,8 @@ export default function Events() {
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [districtFilter, setDistrictFilter] = useState('all');
   const [venueTypeFilter, setVenueTypeFilter] = useState('all');
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -64,13 +70,36 @@ export default function Events() {
   const openEdit = (e) => { setEditEvent(e); setOpen(true); };
 
   const handleSubmit = async (payload) => {
-    if (editEvent) await base44.functions.invoke('supabaseData', { entity: 'event', action: 'update', id: editEvent.id, data: payload });
-    else await base44.functions.invoke('supabaseData', { entity: 'event', action: 'create', data: payload });
+    if (editEvent) {
+      await base44.functions.invoke('supabaseData', { entity: 'event', action: 'update', id: editEvent.id, data: payload });
+      toast({ title: 'Event updated', description: 'Your changes have been saved.' });
+    } else {
+      await base44.functions.invoke('supabaseData', { entity: 'event', action: 'create', data: payload });
+      toast({ title: 'Event created', description: 'The new event is now listed.' });
+    }
     setOpen(false);
     await load();
   };
 
-  const remove = async (id) => { await base44.functions.invoke('supabaseData', { entity: 'event', action: 'delete', id }); await load(); };
+  // Deleting an event is permanent, so it always goes through a confirmation.
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await base44.functions.invoke('supabaseData', { entity: 'event', action: 'delete', id: deleteTarget.id });
+      toast({ title: 'Event deleted', description: `"${deleteTarget.title}" has been removed.` });
+      setDeleteTarget(null);
+      await load();
+    } catch (e) {
+      toast({
+        variant: 'destructive',
+        title: 'Could not delete event',
+        description: friendlyError(e, 'The event could not be deleted. Please try again.'),
+      });
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   return (
     <PageShell
@@ -170,7 +199,17 @@ export default function Events() {
                   <div className="mt-4 flex flex-wrap gap-2 pt-1">
                     <Button asChild variant="outline" size="sm"><Link to={`/events/${e.id}`}><Eye className="mr-1 h-4 w-4" />View</Link></Button>
                     {isCoordinator && <Button variant="outline" size="sm" onClick={() => openEdit(e)}><Pencil className="mr-1 h-4 w-4" />Edit</Button>}
-                    {isCoordinator && <Button variant="ghost" size="sm" className="text-rose-600 hover:text-rose-700" onClick={() => remove(e.id)}><Trash2 className="h-4 w-4" /></Button>}
+                    {isCoordinator && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-rose-600 hover:text-rose-700"
+                        aria-label={`Delete event ${e.title}`}
+                        onClick={() => setDeleteTarget(e)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    )}
                   </div>
                 </CardContent>
               </Card>
@@ -184,6 +223,18 @@ export default function Events() {
       {isCoordinator && (
         <EventForm open={open} onOpenChange={setOpen} initial={editEvent} assignees={assignees} onSubmit={handleSubmit} />
       )}
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(o) => { if (!o) setDeleteTarget(null); }}
+        title="Delete this event?"
+        description={deleteTarget
+          ? `"${deleteTarget.title}" and its event details will be permanently deleted. This cannot be undone.`
+          : ''}
+        confirmLabel="Delete Event"
+        busy={deleting}
+        onConfirm={confirmDelete}
+      />
     </PageShell>
   );
 }

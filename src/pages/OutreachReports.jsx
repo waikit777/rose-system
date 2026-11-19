@@ -14,6 +14,7 @@ import DeleteReportDialog from '@/components/reports/DeleteReportDialog';
 import DeletedReportsSection from '@/components/reports/DeletedReportsSection';
 import ReportEditDialog from '@/components/reports/ReportEditDialog';
 import { resolveLeaderName } from '@/lib/leaderName';
+import { friendlyError } from '@/lib/formErrors';
 import { useToast } from '@/components/ui/use-toast';
 import { Plus, CheckCircle2, User, CalendarDays, Radio, Users, ThumbsUp, Phone, Inbox, AlertTriangle, FileText, Trash2, Pencil } from 'lucide-react';
 
@@ -100,7 +101,7 @@ export default function OutreachReports() {
       await base44.functions.invoke('supabaseData', { entity: 'outreach_report', action: 'delete', id: deleteTarget.id });
       toast({ title: 'Report deleted', description: 'Moved to Deleted Reports. An Admin can restore it.' });
     } catch (error) {
-      toast({ variant: 'destructive', title: 'Delete failed', description: error?.response?.data?.error || 'Only an Admin can delete an Outreach Report.' });
+      toast({ variant: 'destructive', title: 'Could not delete report', description: friendlyError(error, 'The report could not be deleted. Please try again.') });
     }
     setDeleteTarget(null);
     await load();
@@ -111,13 +112,17 @@ export default function OutreachReports() {
       await base44.functions.invoke('supabaseData', { entity: 'outreach_report', action: 'restore', id: r.id });
       toast({ title: 'Report restored', description: 'It is back in the active Outreach Reports list.' });
     } catch (error) {
-      toast({ variant: 'destructive', title: 'Restore failed', description: error?.response?.data?.error || 'Only an Admin can restore an Outreach Report.' });
+      toast({ variant: 'destructive', title: 'Could not restore report', description: friendlyError(error, 'The report could not be restored. Please try again.') });
     }
     await load();
   };
 
   const handleSubmit = async (payload) => {
     await base44.functions.invoke('supabaseData', { entity: 'outreach_report', action: 'create', data: payload });
+    toast({
+      title: isCoordinator ? 'Assisted report saved' : 'Report submitted',
+      description: 'The report is now listed in Outreach Reports.',
+    });
     setOpen(false);
     setPresetTaskId('');
     if (window.history.replaceState) {
@@ -136,7 +141,7 @@ export default function OutreachReports() {
       toast({ title: 'Report updated', description: 'Your changes were saved and the report is marked Updated.' });
       setEditTarget(null);
     } catch (error) {
-      toast({ variant: 'destructive', title: 'Update failed', description: error?.response?.data?.error || 'You can only edit your own Outreach Reports.' });
+      toast({ variant: 'destructive', title: 'Could not update report', description: friendlyError(error, 'You can only edit your own Outreach Reports.') });
     }
     await load();
   };

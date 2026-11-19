@@ -12,6 +12,8 @@ import QrScanDialog from '@/components/checkin/QrScanDialog';
 import ManualCheckInDialog from '@/components/attendance/ManualCheckInDialog';
 import WalkInDialog from '@/components/attendance/WalkInDialog';
 import RecentActivity from '@/components/attendance/RecentActivity';
+import ConfirmDialog from '@/components/ConfirmDialog';
+import { friendlyError } from '@/lib/formErrors';
 import { baseRateFromStorage, resolveBaseEstimate } from '@/lib/attendanceEstimate';
 import { Plus, Users, Footprints, HeartHandshake, AlertTriangle, Inbox, ScanLine, UserCheck } from 'lucide-react';
 
@@ -59,6 +61,8 @@ export default function Attendance() {
   const [manualOpen, setManualOpen] = useState(false);
   const [walkInOpen, setWalkInOpen] = useState(false);
   const [activity, setActivity] = useState([]);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -126,15 +130,32 @@ export default function Attendance() {
       toast({ title: editing?.id ? 'Attendance updated' : 'Attendance recorded' });
       setOpen(false); setEditing(null); await load();
     } catch (e) {
-      toast({ title: 'Could not save attendance', description: e?.response?.data?.error || e.message, variant: 'destructive' });
+      toast({
+        title: 'Could not save attendance',
+        description: friendlyError(e, 'The attendance outcome could not be saved. Please try again.'),
+        variant: 'destructive',
+      });
     }
   };
-  const remove = async (id) => {
+
+  // Deleting a recorded outcome is permanent, so it always goes through a
+  // confirmation.
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await base44.functions.invoke('supabaseData', { entity: 'attendance_outcome', action: 'delete', id });
-      toast({ title: 'Attendance deleted' }); await load();
+      await base44.functions.invoke('supabaseData', { entity: 'attendance_outcome', action: 'delete', id: deleteTarget.id });
+      toast({ title: 'Attendance deleted' });
+      setDeleteTarget(null);
+      await load();
     } catch (e) {
-      toast({ title: 'Could not delete attendance', description: e?.response?.data?.error || e.message, variant: 'destructive' });
+      toast({
+        title: 'Could not delete attendance',
+        description: friendlyError(e, 'The attendance outcome could not be deleted. Please try again.'),
+        variant: 'destructive',
+      });
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -188,7 +209,7 @@ export default function Attendance() {
                 base={baseFor(e.id, outcome?.recorded_date)}
                 isCoordinator={isCoordinator}
                 onEdit={(row) => { setEditing(row); setOpen(true); }}
-                onDelete={remove}
+                onDelete={() => setDeleteTarget({ id: outcome.id, title: e.title })}
               />
             );
           })}
@@ -225,6 +246,18 @@ export default function Attendance() {
       )}
 
       {isCoordinator && <QrScanDialog open={scanOpen} onOpenChange={setScanOpen} onCheckedIn={refreshAttendance} />}
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(o) => { if (!o) setDeleteTarget(null); }}
+        title="Delete this attendance record?"
+        description={deleteTarget
+          ? `The recorded attendance outcome for "${deleteTarget.title}" will be permanently deleted. Check-ins and walk-ins are not affected. This cannot be undone.`
+          : ''}
+        confirmLabel="Delete Attendance"
+        busy={deleting}
+        onConfirm={confirmDelete}
+      />
     </PageShell>
   );
 }

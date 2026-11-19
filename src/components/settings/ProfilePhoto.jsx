@@ -4,7 +4,9 @@ import { useAuth } from '@/lib/AuthContext';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import UserAvatar from '@/components/UserAvatar';
+import ConfirmDialog from '@/components/ConfirmDialog';
 import { userAvatarUrl, userDisplayName } from '@/lib/userName';
+import { friendlyError } from '@/lib/formErrors';
 import { Loader2, Trash2, Upload } from 'lucide-react';
 
 // The image types and size ROSE accepts for a profile photo. Only the uploaded
@@ -23,6 +25,7 @@ export default function ProfilePhoto() {
   const inputRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(null);
+  const [confirmRemove, setConfirmRemove] = useState(false);
 
   const currentUrl = preview || userAvatarUrl(user);
   const name = userDisplayName(user);
@@ -55,7 +58,7 @@ export default function ProfilePhoto() {
       toast({
         variant: 'destructive',
         title: 'Could not save photo',
-        description: e?.response?.data?.error || e?.message || 'Something went wrong.',
+        description: friendlyError(e, 'The photo could not be saved. Please try again.'),
       });
     } finally {
       setPreview(null);
@@ -74,10 +77,11 @@ export default function ProfilePhoto() {
       toast({
         variant: 'destructive',
         title: 'Could not remove photo',
-        description: e?.response?.data?.error || e?.message || 'Something went wrong.',
+        description: friendlyError(e, 'The photo could not be removed. Please try again.'),
       });
     } finally {
       setBusy(false);
+      setConfirmRemove(false);
     }
   };
 
@@ -92,7 +96,7 @@ export default function ProfilePhoto() {
             {currentUrl ? 'Replace Photo' : 'Upload Photo'}
           </Button>
           {userAvatarUrl(user) && (
-            <Button type="button" variant="ghost" size="sm" className="text-muted-foreground" onClick={onRemove} disabled={busy}>
+            <Button type="button" variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setConfirmRemove(true)} disabled={busy}>
               <Trash2 className="mr-2 h-4 w-4" />Remove Photo
             </Button>
           )}
@@ -107,6 +111,17 @@ export default function ProfilePhoto() {
         onChange={onFile}
         className="hidden"
         aria-label="Choose a profile photo"
+      />
+
+      <ConfirmDialog
+        open={confirmRemove}
+        onOpenChange={setConfirmRemove}
+        title="Remove your profile photo?"
+        description="Your profile will show your initial again. You can upload a new photo at any time."
+        confirmLabel="Remove Photo"
+        busyLabel="Removing..."
+        busy={busy}
+        onConfirm={onRemove}
       />
     </div>
   );

@@ -142,7 +142,13 @@ export default function AttendanceEventCard({ event, summary, outcome, base, isC
               <Pencil className="h-4 w-4" />
             </Button>
             {outcome && (
-              <Button variant="outline" size="sm" aria-label="Delete attendance" onClick={() => onDelete(outcome.id)}>
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label="Delete attendance record"
+                className="text-rose-600 hover:text-rose-700"
+                onClick={() => onDelete(outcome.id)}
+              >
                 <Trash2 className="h-4 w-4" />
               </Button>
             )}

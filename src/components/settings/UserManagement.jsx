@@ -14,6 +14,7 @@ import UserFilters from '@/components/settings/UserFilters';
 import UserTable from '@/components/settings/UserTable';
 import UserPagination from '@/components/settings/UserPagination';
 import { filterUsers, USERS_PER_PAGE } from '@/lib/userFilters';
+import { friendlyError } from '@/lib/formErrors';
 
 // Admin-only user management. Lists active ROSE profiles and lets an admin
 // change another user's authoritative Base44 role (with confirmation). The
@@ -37,7 +38,7 @@ export default function UserManagement() {
       const res = await base44.functions.invoke('manageUsers', { action: 'list' });
       setUsers(res?.data?.users || []);
     } catch (e) {
-      toast({ variant: 'destructive', title: 'Could not load users', description: e?.message });
+      toast({ variant: 'destructive', title: 'Could not load users', description: friendlyError(e, 'The user list could not be loaded. Please try again.') });
     } finally {
       setLoading(false);
     }
@@ -93,7 +94,7 @@ export default function UserManagement() {
         queryClientInstance.invalidateQueries();
       }
     } catch (e) {
-      toast({ variant: 'destructive', title: 'Role change failed', description: e?.message });
+      toast({ variant: 'destructive', title: 'Role change failed', description: friendlyError(e, 'The role could not be changed. Please try again.') });
     } finally {
       setApplying(false);
     }

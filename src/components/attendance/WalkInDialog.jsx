@@ -6,6 +6,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import ConfirmDialog from '@/components/ConfirmDialog';
+import { friendlyError } from '@/lib/formErrors';
 import { AlertTriangle, Loader2, Footprints } from 'lucide-react';
 
 // Walk-in desk for coordinators and admins.
@@ -38,6 +40,7 @@ export default function WalkInDialog({ open, onOpenChange, events, onChanged }) 
   const [busyId, setBusyId] = useState(null);
   const [match, setMatch] = useState(null);
   const [error, setError] = useState(null);
+  const [cancelTarget, setCancelTarget] = useState(null);
 
   const load = useCallback(async (id) => {
     if (!id) {
@@ -115,7 +118,7 @@ export default function WalkInDialog({ open, onOpenChange, events, onChanged }) 
         // The attendance figures keep their last known values.
       }
     } catch (e) {
-      setError(e?.response?.data?.error || 'The walk-in could not be recorded.');
+      setError(friendlyError(e, 'The walk-in could not be recorded. Please try again.'));
     } finally {
       setSaving(false);
     }
@@ -134,13 +137,15 @@ export default function WalkInDialog({ open, onOpenChange, events, onChanged }) 
         // The attendance figures keep their last known values.
       }
     } catch (e) {
-      setError(e?.response?.data?.error || 'The walk-in could not be cancelled.');
+      setError(friendlyError(e, 'The walk-in could not be cancelled.'));
     } finally {
       setBusyId(null);
+      setCancelTarget(null);
     }
   };
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
@@ -218,7 +223,7 @@ export default function WalkInDialog({ open, onOpenChange, events, onChanged }) 
                               variant="outline"
                               size="sm"
                               disabled={busyId === item.id}
-                              onClick={() => cancel(item.id)}
+                              onClick={() => setCancelTarget(item)}
                               aria-label={`Cancel walk-in ${item.display_name || 'unnamed'}`}
                             >
                               {busyId === item.id ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Cancel'}
@@ -235,5 +240,19 @@ export default function WalkInDialog({ open, onOpenChange, events, onChanged }) 
         </div>
       </DialogContent>
     </Dialog>
+
+    <ConfirmDialog
+      open={!!cancelTarget}
+      onOpenChange={(o) => { if (!o) setCancelTarget(null); }}
+      title="Cancel this walk-in?"
+      description={cancelTarget
+        ? `"${cancelTarget.display_name || 'Unnamed walk-in'}" will no longer count towards this event's arrivals. The entry is kept in the record as cancelled.`
+        : ''}
+      confirmLabel="Cancel Walk-in"
+      busyLabel="Cancelling..."
+      busy={!!busyId}
+      onConfirm={() => cancel(cancelTarget.id)}
+    />
+    </>
   );
 }

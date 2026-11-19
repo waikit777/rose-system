@@ -9,6 +9,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import StatusBadge from '@/components/StatusBadge';
 import TaskForm from '@/components/tasks/TaskForm';
 import { userDisplayName } from '@/lib/userName';
+import { useToast } from '@/components/ui/use-toast';
+import { friendlyError } from '@/lib/formErrors';
+import ConfirmDialog from '@/components/ConfirmDialog';
 import { Plus, Pencil, Trash2, ClipboardList, CalendarDays, User, Radio, FileText, Inbox } from 'lucide-react';
 
 const FILTER_STATUSES = [
@@ -22,6 +25,7 @@ const FILTER_STATUSES = [
 
 export default function OutreachTasks() {
   const { user } = useAuth();
+  const { toast } = useToast();
   const isCoordinator = user?.role === 'coordinator' || user?.role === 'admin';
   const [items, setItems] = useState([]);
   const [events, setEvents] = useState([]);
@@ -30,6 +34,8 @@ export default function OutreachTasks() {
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const [editTask, setEditTask] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [filters, setFilters] = useState({ event: 'all', leader: 'all', status: 'all' });
 
   const load = async () => {
@@ -80,13 +86,36 @@ export default function OutreachTasks() {
   const openEdit = (t) => { setEditTask(t); setOpen(true); };
 
   const handleSubmit = async (payload) => {
-    if (editTask) await base44.functions.invoke('supabaseData', { entity: 'outreach_task', action: 'update', id: editTask.id, data: payload });
-    else await base44.functions.invoke('supabaseData', { entity: 'outreach_task', action: 'create', data: payload });
+    if (editTask) {
+      await base44.functions.invoke('supabaseData', { entity: 'outreach_task', action: 'update', id: editTask.id, data: payload });
+      toast({ title: 'Task updated', description: 'Your changes have been saved.' });
+    } else {
+      await base44.functions.invoke('supabaseData', { entity: 'outreach_task', action: 'create', data: payload });
+      toast({ title: 'Task assigned', description: 'The community leader can now see this task.' });
+    }
     setOpen(false);
     await load();
   };
 
-  const remove = async (id) => { await base44.functions.invoke('supabaseData', { entity: 'outreach_task', action: 'delete', id }); await load(); };
+  // Deleting a task is permanent, so it always goes through a confirmation.
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await base44.functions.invoke('supabaseData', { entity: 'outreach_task', action: 'delete', id: deleteTarget.id });
+      toast({ title: 'Task deleted', description: `"${deleteTarget.title}" has been removed.` });
+      setDeleteTarget(null);
+      await load();
+    } catch (e) {
+      toast({
+        variant: 'destructive',
+        title: 'Could not delete task',
+        description: friendlyError(e, 'The task could not be deleted. Please try again.'),
+      });
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   return (
     <PageShell
@@ -154,7 +183,17 @@ export default function OutreachTasks() {
                 <div className="mt-5 flex flex-wrap gap-2 pt-1">
                   <Button asChild variant="outline" size="sm"><Link to={`/reports?task=${t.id}`}><FileText className="mr-1 h-4 w-4" />Submit Report</Link></Button>
                   {isCoordinator && <Button variant="outline" size="sm" onClick={() => openEdit(t)}><Pencil className="mr-1 h-4 w-4" />Edit</Button>}
-                  {isCoordinator && <Button variant="ghost" size="sm" className="text-rose-600 hover:text-rose-700" onClick={() => remove(t.id)}><Trash2 className="h-4 w-4" /></Button>}
+                  {isCoordinator && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-rose-600 hover:text-rose-700"
+                      aria-label={`Delete task ${t.title}`}
+                      onClick={() => setDeleteTarget(t)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -165,6 +204,18 @@ export default function OutreachTasks() {
       {isCoordinator && (
         <TaskForm open={open} onOpenChange={setOpen} initial={editTask} events={events} assignees={assignees} onSubmit={handleSubmit} />
       )}
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(o) => { if (!o) setDeleteTarget(null); }}
+        title="Delete this outreach task?"
+        description={deleteTarget
+          ? `"${deleteTarget.title}" will be permanently deleted. Reports already submitted stay in Outreach Reports. This cannot be undone.`
+          : ''}
+        confirmLabel="Delete Task"
+        busy={deleting}
+        onConfirm={confirmDelete}
+      />
     </PageShell>
   );
 }

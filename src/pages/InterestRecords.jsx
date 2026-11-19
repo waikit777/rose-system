@@ -7,6 +7,8 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import StatusBadge from '@/components/StatusBadge';
 import InterestForm from '@/components/interest/InterestForm';
+import ConfirmDialog from '@/components/ConfirmDialog';
+import { friendlyError } from '@/lib/formErrors';
 import { Plus, Trash2, ThumbsUp, Megaphone, CalendarDays, Inbox, Hash } from 'lucide-react';
 
 const STATUSES = ['Active', 'Cancelled', 'Corrected', 'Possible Duplicate'];
@@ -38,6 +40,8 @@ export default function InterestRecords() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [filters, setFilters] = useState({ event: 'all', status: 'all' });
 
   const load = async () => {
@@ -56,22 +60,33 @@ export default function InterestRecords() {
   const fmtDate = (d) => (d ? String(d).slice(0, 10) : 'Unknown');
   const na = (v) => (v === null || v === undefined ? 'Unknown' : v);
 
+  // A failed save is thrown back to the form, which shows it next to the submit
+  // button and keeps everything the user entered.
   const handleSubmit = async (payload) => {
+    await base44.functions.invoke('supabaseData', { entity: 'interest_record', action: 'create', data: payload });
+    toast({ title: 'Interest record added', description: 'The coded record is now listed against its event.' });
+    setOpen(false);
+    await load();
+  };
+
+  // Deleting an interest record is permanent, so it always goes through a
+  // confirmation.
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await base44.functions.invoke('supabaseData', { entity: 'interest_record', action: 'create', data: payload });
-      toast({ title: 'Interest record added', description: `Reference ${payload.reference_code || 'created'}` });
-      setOpen(false);
+      await base44.functions.invoke('supabaseData', { entity: 'interest_record', action: 'delete', id: deleteTarget.id });
+      toast({ title: 'Interest record deleted' });
+      setDeleteTarget(null);
       await load();
     } catch (e) {
-      toast({ title: 'Could not add interest record', description: e.message, variant: 'destructive' });
-    }
-  };
-  const remove = async (id) => {
-    try {
-      await base44.functions.invoke('supabaseData', { entity: 'interest_record', action: 'delete', id });
-      toast({ title: 'Interest record deleted' }); await load();
-    } catch (e) {
-      toast({ title: 'Could not delete record', description: e.message, variant: 'destructive' });
+      toast({
+        variant: 'destructive',
+        title: 'Could not delete record',
+        description: friendlyError(e, 'The interest record could not be deleted. Please try again.'),
+      });
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -147,7 +162,15 @@ export default function InterestRecords() {
                 </div>
                 {i.notes && <p className="mt-3 line-clamp-2 text-sm text-muted-foreground">{i.notes}</p>}
                 <div className="mt-5 flex justify-end pt-1">
-                  <Button variant="ghost" size="sm" aria-label="Delete interest record" className="text-rose-600 hover:text-rose-700" onClick={() => remove(i.id)}><Trash2 className="h-4 w-4" /></Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Delete interest record ${codedRef(i)}`}
+                    className="text-rose-600 hover:text-rose-700"
+                    onClick={() => setDeleteTarget(i)}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
                 </div>
               </CardContent>
             </Card>
@@ -156,6 +179,18 @@ export default function InterestRecords() {
       )}
 
       <InterestForm open={open} onOpenChange={setOpen} events={events} onSubmit={handleSubmit} />
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(o) => { if (!o) setDeleteTarget(null); }}
+        title="Delete this interest record?"
+        description={deleteTarget
+          ? `Record ${codedRef(deleteTarget)} for ${eventTitle(deleteTarget.event_id)} will be permanently deleted and will no longer count towards active interest. This cannot be undone.`
+          : ''}
+        confirmLabel="Delete Record"
+        busy={deleting}
+        onConfirm={confirmDelete}
+      />
     </PageShell>
   );
 }
