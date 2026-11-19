@@ -16,8 +16,12 @@ import { HK_DISTRICTS, VENUE_TYPES, NO_LOCATION_LABEL } from '@/lib/eventLocatio
 import { userDisplayName } from '@/lib/userName';
 import { useToast } from '@/components/ui/use-toast';
 import { friendlyError } from '@/lib/formErrors';
+import { isPermissionError } from '@/lib/loadErrors';
 import ConfirmDialog from '@/components/ConfirmDialog';
-import { Plus, Pencil, Trash2, MapPin, Users, CalendarDays, Eye, Inbox, UserCheck } from 'lucide-react';
+import EmptyState from '@/components/EmptyState';
+import ErrorState from '@/components/ErrorState';
+import SkeletonGrid from '@/components/SkeletonGrid';
+import { Plus, Pencil, Trash2, MapPin, Users, CalendarDays, Eye, Inbox, UserCheck, FilterX } from 'lucide-react';
 
 export default function Events() {
   const { user } = useAuth();
@@ -28,6 +32,7 @@ export default function Events() {
   const [regCounts, setRegCounts] = useState({});
   const [assignees, setAssignees] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [open, setOpen] = useState(false);
   const [editEvent, setEditEvent] = useState(null);
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -38,19 +43,26 @@ export default function Events() {
 
   const load = async () => {
     setLoading(true);
-    const res = await base44.functions.invoke('supabaseData', { entity: 'event', action: 'list' });
-    setItems(res.data?.items || []);
+    setError(null);
     try {
-      const rc = await base44.functions.invoke('eventRegistration', { action: 'counts' });
-      setRegCounts(rc.data?.counts || {});
-    } catch { setRegCounts({}); }
-    if (isCoordinator) {
+      const res = await base44.functions.invoke('supabaseData', { entity: 'event', action: 'list' });
+      setItems(res.data?.items || []);
       try {
-        const a = await base44.functions.invoke('listAssignees', {});
-        setAssignees(a.data?.assignees || []);
-      } catch { setAssignees([]); }
+        const rc = await base44.functions.invoke('eventRegistration', { action: 'counts' });
+        setRegCounts(rc.data?.counts || {});
+      } catch { setRegCounts({}); }
+      if (isCoordinator) {
+        try {
+          const a = await base44.functions.invoke('listAssignees', {});
+          setAssignees(a.data?.assignees || []);
+        } catch { setAssignees([]); }
+      }
+    } catch (e) {
+      setError(e);
+      setItems([]);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
   useEffect(() => { load(); }, []);
 
@@ -65,6 +77,9 @@ export default function Events() {
     && (districtFilter === 'all' || e.district === districtFilter)
     && (venueTypeFilter === 'all' || e.venue_type === venueTypeFilter)
   );
+
+  const hasFilters = categoryFilter !== 'all' || districtFilter !== 'all' || venueTypeFilter !== 'all';
+  const clearFilters = () => { setCategoryFilter('all'); setDistrictFilter('all'); setVenueTypeFilter('all'); };
 
   const openNew = () => { setEditEvent(null); setOpen(true); };
   const openEdit = (e) => { setEditEvent(e); setOpen(true); };
@@ -108,20 +123,21 @@ export default function Events() {
       actions={isCoordinator && <Button onClick={openNew} className="bg-rose-600 hover:bg-rose-700"><Plus className="h-4 w-4 mr-2" />Create Event</Button>}
     >
       {loading ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="h-44 rounded-xl bg-white shadow-sm animate-pulse" />)}
-        </div>
+        <SkeletonGrid count={6} height="h-44" label="Loading events" />
+      ) : error ? (
+        <ErrorState
+          permission={isPermissionError(error)}
+          title={isPermissionError(error) ? 'You do not have permission to view this information.' : "We couldn't load the events."}
+          description={isPermissionError(error) ? 'Ask a coordinator or administrator if you need access to events.' : 'Please check your connection and try again.'}
+          onRetry={load}
+        />
       ) : items.length === 0 ? (
-        <Card className="shadow-sm">
-          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-rose-600">
-              <Inbox className="h-6 w-6" />
-            </div>
-            <h3 className="mt-4 font-medium">No events yet</h3>
-            <p className="mt-1 text-sm text-muted-foreground">{isCoordinator ? 'Create your first event to begin planning.' : 'No events have been set up yet.'}</p>
-            {isCoordinator && <Button onClick={openNew} className="mt-4 bg-rose-600 hover:bg-rose-700"><Plus className="h-4 w-4 mr-2" />Create Event</Button>}
-          </CardContent>
-        </Card>
+        <EmptyState
+          icon={Inbox}
+          title="No events found."
+          description={isCoordinator ? 'Create your first event to begin planning outreach and capacity.' : 'No events have been published yet.'}
+          action={isCoordinator && <Button onClick={openNew} className="bg-rose-600 hover:bg-rose-700"><Plus className="mr-2 h-4 w-4" aria-hidden="true" />Create Event</Button>}
+        />
       ) : (
         <>
           <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -152,12 +168,20 @@ export default function Events() {
                 {VENUE_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
               </SelectContent>
             </Select>
+            {hasFilters && (
+              <Button variant="ghost" onClick={clearFilters} className="w-full sm:w-auto">
+                <FilterX className="mr-2 h-4 w-4" aria-hidden="true" />Clear Filters
+              </Button>
+            )}
           </div>
 
           {visible.length === 0 ? (
-            <Card className="shadow-sm">
-              <CardContent className="py-12 text-center text-sm text-muted-foreground">No events match the selected category.</CardContent>
-            </Card>
+            <EmptyState
+              icon={Inbox}
+              title="No events match the current filters."
+              description="Try a different category, district or venue type."
+              action={<Button variant="outline" onClick={clearFilters}><FilterX className="mr-2 h-4 w-4" aria-hidden="true" />Clear Filters</Button>}
+            />
           ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {visible.map((e) => {
@@ -202,12 +226,12 @@ export default function Events() {
                     {isCoordinator && (
                       <Button
                         variant="ghost"
-                        size="sm"
+                        size="icon"
                         className="text-rose-600 hover:text-rose-700"
                         aria-label={`Delete event ${e.title}`}
                         onClick={() => setDeleteTarget(e)}
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </Button>
                     )}
                   </div>

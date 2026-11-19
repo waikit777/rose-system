@@ -9,7 +9,11 @@ import StatusBadge from '@/components/StatusBadge';
 import InterestForm from '@/components/interest/InterestForm';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { friendlyError } from '@/lib/formErrors';
-import { Plus, Trash2, ThumbsUp, Megaphone, CalendarDays, Inbox, Hash } from 'lucide-react';
+import { isPermissionError } from '@/lib/loadErrors';
+import EmptyState from '@/components/EmptyState';
+import ErrorState from '@/components/ErrorState';
+import SkeletonGrid from '@/components/SkeletonGrid';
+import { Plus, Trash2, ThumbsUp, Megaphone, CalendarDays, Inbox, Hash, FilterX } from 'lucide-react';
 
 const STATUSES = ['Active', 'Cancelled', 'Corrected', 'Possible Duplicate'];
 
@@ -39,6 +43,7 @@ export default function InterestRecords() {
   const [events, setEvents] = useState([]);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [open, setOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -46,13 +51,20 @@ export default function InterestRecords() {
 
   const load = async () => {
     setLoading(true);
-    const [eventRes, interestRes] = await Promise.all([
-      base44.functions.invoke('supabaseData', { entity: 'event', action: 'list' }),
-      base44.functions.invoke('supabaseData', { entity: 'interest_record', action: 'list' }),
-    ]);
-    setEvents(eventRes.data?.items || []);
-    setItems(interestRes.data?.items || []);
-    setLoading(false);
+    setError(null);
+    try {
+      const [eventRes, interestRes] = await Promise.all([
+        base44.functions.invoke('supabaseData', { entity: 'event', action: 'list' }),
+        base44.functions.invoke('supabaseData', { entity: 'interest_record', action: 'list' }),
+      ]);
+      setEvents(eventRes.data?.items || []);
+      setItems(interestRes.data?.items || []);
+    } catch (e) {
+      setError(e);
+      setItems([]);
+    } finally {
+      setLoading(false);
+    }
   };
   useEffect(() => { load(); }, []);
 
@@ -102,29 +114,46 @@ export default function InterestRecords() {
   const cancelledRecords = items.filter((i) => i.status === 'Cancelled').length;
   const possibleDuplicates = items.filter((i) => i.status === 'Possible Duplicate').length;
 
+  if (error) {
+    return (
+      <PageShell title="Interest Records" description="Track confirmed community interest recorded against events using coded references.">
+        <ErrorState
+          permission={isPermissionError(error)}
+          title={isPermissionError(error) ? 'You do not have permission to view this information.' : "We couldn't load the interest records."}
+          description={isPermissionError(error) ? 'Ask a coordinator if you need access to interest records.' : 'Please check your connection and try again.'}
+          onRetry={load}
+        />
+      </PageShell>
+    );
+  }
+
   return (
     <PageShell
       title="Interest Records"
       description="Track confirmed community interest recorded against events using coded references."
-      actions={<Button onClick={() => setOpen(true)} className="bg-rose-600 hover:bg-rose-700"><Plus className="h-4 w-4 mr-2" />Add Interest Record</Button>}
+      actions={<Button onClick={() => setOpen(true)} className="bg-rose-600 hover:bg-rose-700"><Plus className="mr-2 h-4 w-4" aria-hidden="true" />Add Interest Record</Button>}
     >
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat icon={ThumbsUp} label="Active Interest" value={na(activeInterest)} tone="bg-emerald-50 text-emerald-700" />
-        <Stat icon={Megaphone} label="Promotional Reach" value={na(promotionalReach)} tone="bg-blue-50 text-blue-700" />
-        <Stat icon={CalendarDays} label="Cancelled Records" value={cancelledRecords} tone="bg-slate-100 text-slate-600" />
-        <Stat icon={Hash} label="Possible Duplicates" value={possibleDuplicates} tone="bg-amber-50 text-amber-700" />
-      </div>
+      {loading ? (
+        <SkeletonGrid count={4} height="h-[76px]" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" label="Loading interest figures" />
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Stat icon={ThumbsUp} label="Active Interest" value={na(activeInterest)} tone="bg-emerald-50 text-emerald-700" />
+          <Stat icon={Megaphone} label="Promotional Reach" value={na(promotionalReach)} tone="bg-blue-50 text-blue-700" />
+          <Stat icon={CalendarDays} label="Cancelled Records" value={cancelledRecords} tone="bg-slate-100 text-slate-600" />
+          <Stat icon={Hash} label="Possible Duplicates" value={possibleDuplicates} tone="bg-amber-50 text-amber-700" />
+        </div>
+      )}
 
       <div className="mt-6 grid gap-3 sm:grid-cols-2">
         <Select value={filters.event} onValueChange={(v) => setFilters((f) => ({ ...f, event: v }))}>
-          <SelectTrigger><SelectValue placeholder="All events" /></SelectTrigger>
+          <SelectTrigger aria-label="Filter interest records by event"><SelectValue placeholder="All events" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All events</SelectItem>
             {events.map((e) => <SelectItem key={e.id} value={e.id}>{e.title}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={filters.status} onValueChange={(v) => setFilters((f) => ({ ...f, status: v }))}>
-          <SelectTrigger><SelectValue placeholder="All statuses" /></SelectTrigger>
+          <SelectTrigger aria-label="Filter interest records by status"><SelectValue placeholder="All statuses" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
             {STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
@@ -133,16 +162,17 @@ export default function InterestRecords() {
       </div>
 
       {loading ? (
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{[0, 1, 2, 3].map((i) => <div key={i} className="h-40 rounded-xl bg-white shadow-sm animate-pulse" />)}</div>
+        <SkeletonGrid count={4} height="h-40" className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3" label="Loading interest records" />
       ) : filtered.length === 0 ? (
-        <Card className="mt-4 shadow-sm">
-          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-rose-600"><Inbox className="h-6 w-6" /></div>
-            <h3 className="mt-4 font-medium">No interest records</h3>
-            <p className="mt-1 text-sm text-muted-foreground">{items.length === 0 ? 'Record interest from community outreach to get started.' : 'No records match your filters.'}</p>
-            {items.length === 0 && <Button onClick={() => setOpen(true)} className="mt-4 bg-rose-600 hover:bg-rose-700"><Plus className="h-4 w-4 mr-2" />Add Interest Record</Button>}
-          </CardContent>
-        </Card>
+        <EmptyState
+          className="mt-4"
+          icon={Inbox}
+          title={items.length === 0 ? 'No interest records yet.' : 'No interest records match the current filters.'}
+          description={items.length === 0 ? 'Record interest from community outreach to get started.' : 'Try a different event or status.'}
+          action={items.length === 0
+            ? <Button onClick={() => setOpen(true)} className="bg-rose-600 hover:bg-rose-700"><Plus className="mr-2 h-4 w-4" aria-hidden="true" />Add Interest Record</Button>
+            : <Button variant="outline" onClick={() => setFilters({ event: 'all', status: 'all' })}><FilterX className="mr-2 h-4 w-4" aria-hidden="true" />Clear Filters</Button>}
+        />
       ) : (
         <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {filtered.map((i) => (
@@ -164,12 +194,12 @@ export default function InterestRecords() {
                 <div className="mt-5 flex justify-end pt-1">
                   <Button
                     variant="ghost"
-                    size="sm"
+                    size="icon"
                     aria-label={`Delete interest record ${codedRef(i)}`}
                     className="text-rose-600 hover:text-rose-700"
                     onClick={() => setDeleteTarget(i)}
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </Button>
                 </div>
               </CardContent>

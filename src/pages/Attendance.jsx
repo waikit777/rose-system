@@ -5,7 +5,6 @@ import { toast } from '@/components/ui/use-toast';
 import PageShell from '@/components/PageShell';
 import SummaryCard from '@/components/dashboard/SummaryCard';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import AttendanceEventCard from '@/components/attendance/AttendanceEventCard';
 import AttendanceForm from '@/components/attendance/AttendanceForm';
 import QrScanDialog from '@/components/checkin/QrScanDialog';
@@ -13,7 +12,11 @@ import ManualCheckInDialog from '@/components/attendance/ManualCheckInDialog';
 import WalkInDialog from '@/components/attendance/WalkInDialog';
 import RecentActivity from '@/components/attendance/RecentActivity';
 import ConfirmDialog from '@/components/ConfirmDialog';
+import EmptyState from '@/components/EmptyState';
+import ErrorState from '@/components/ErrorState';
+import SkeletonGrid from '@/components/SkeletonGrid';
 import { friendlyError } from '@/lib/formErrors';
+import { isPermissionError } from '@/lib/loadErrors';
 import { baseRateFromStorage, resolveBaseEstimate } from '@/lib/attendanceEstimate';
 import { Plus, Users, Footprints, HeartHandshake, AlertTriangle, Inbox, ScanLine, UserCheck } from 'lucide-react';
 
@@ -55,6 +58,7 @@ export default function Attendance() {
   const [summaries, setSummaries] = useState([]);
   const [baseRate] = useState(() => baseRateFromStorage());
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [scanOpen, setScanOpen] = useState(false);
@@ -66,6 +70,7 @@ export default function Attendance() {
 
   const load = async () => {
     setLoading(true);
+    setError(null);
     const [attRes, eventRes, estRes, intRes, sumRes, actRes] = await Promise.all([
       base44.functions.invoke('supabaseData', { entity: 'attendance_outcome', action: 'list' }),
       base44.functions.invoke('supabaseData', { entity: 'event', action: 'list' }),
@@ -88,7 +93,18 @@ export default function Attendance() {
     setActivity(actRes?.data?.items || []);
     setLoading(false);
   };
-  useEffect(() => { load(); }, [isCoordinator]);
+
+  // A failed load keeps whatever is already on screen and shows a retry, rather
+  // than an empty page that looks like there is no attendance.
+  const loadWithRetry = async () => {
+    try {
+      await load();
+    } catch (e) {
+      setError(e);
+      setLoading(false);
+    }
+  };
+  useEffect(() => { loadWithRetry(); }, [isCoordinator]);
 
   // A QR check-in, a manual check-in or a walk-in changes an event's attendance
   // figures, so the summary and the activity list are refreshed as soon as one is
@@ -179,22 +195,30 @@ export default function Attendance() {
         <SummaryCard icon={AlertTriangle} iconClass="bg-amber-100 text-amber-600" label="Not served" value={na(sumKnown(summaries, 'not_served'))} />
       </div>
 
-      {isCoordinator && (
+      {isCoordinator && !loading && !error && (
         <div className="mt-4">
           <RecentActivity items={activity} />
         </div>
       )}
 
       {loading ? (
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">{[0, 1, 2, 3].map((i) => <div key={i} className="h-56 rounded-xl bg-white shadow-sm animate-pulse" />)}</div>
+        <SkeletonGrid count={4} height="h-56" className="mt-4 grid gap-4 lg:grid-cols-2" label="Loading attendance" />
+      ) : error ? (
+        <div className="mt-4">
+          <ErrorState
+            permission={isPermissionError(error)}
+            title={isPermissionError(error) ? 'You do not have permission to view this information.' : "We couldn't load the attendance records."}
+            description={isPermissionError(error) ? 'Attendance is limited to coordinators and administrators.' : 'Please check your connection and try again.'}
+            onRetry={loadWithRetry}
+          />
+        </div>
       ) : events.length === 0 ? (
-        <Card className="mt-4 shadow-sm">
-          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-rose-600"><Inbox className="h-6 w-6" /></div>
-            <h3 className="mt-4 font-medium">No events to record attendance for</h3>
-            <p className="mt-1 text-sm text-muted-foreground">Create an event first, then record its attendance outcome.</p>
-          </CardContent>
-        </Card>
+        <EmptyState
+          className="mt-4"
+          icon={Inbox}
+          title="No attendance records available."
+          description="Create an event first, then record its attendance outcome and check-ins."
+        />
       ) : (
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
           {events.map((e) => {

@@ -13,6 +13,8 @@ import EventLocationDetails from '@/components/events/EventLocationDetails';
 import { Pencil, CalendarDays, Users, FileText, ClipboardList, ArrowLeft, Inbox, Tag } from 'lucide-react';
 import { NO_CATEGORY_LABEL } from '@/lib/eventCategories';
 import { useToast } from '@/components/ui/use-toast';
+import ErrorState from '@/components/ErrorState';
+import { isPermissionError } from '@/lib/loadErrors';
 
 const fetchList = (entity) =>
   base44.functions.invoke('supabaseData', { entity, action: 'list' }).then((r) => r.data?.items || []);
@@ -25,7 +27,7 @@ function InfoRow({ icon: Icon, label, value }) {
       </div>
       <div className="min-w-0">
         <p className="text-xs text-muted-foreground">{label}</p>
-        <p className="truncate text-sm font-medium">{value}</p>
+        <p className="break-words text-sm font-medium">{value}</p>
       </div>
     </div>
   );
@@ -52,29 +54,36 @@ export default function EventDetail() {
   const [estimates, setEstimates] = useState([]);
   const [decisions, setDecisions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [open, setOpen] = useState(false);
 
   const load = async () => {
     setLoading(true);
-    // Residents only see the public event record; internal outreach data is not
-    // requested for them (and the server denies it independently).
-    if (isResident) {
-      const events = await fetchList('event');
+    setError(null);
+    try {
+      // Residents only see the public event record; internal outreach data is not
+      // requested for them (and the server denies it independently).
+      if (isResident) {
+        const events = await fetchList('event');
+        setEvent(events.find((e) => e.id === id) || null);
+        return;
+      }
+      const [events, taskList, reportList, interestList, estimateList, decisionList] = await Promise.all([
+        fetchList('event'), fetchList('outreach_task'), fetchList('outreach_report'),
+        fetchList('interest_record'), fetchList('estimate_snapshot'), fetchList('outreach_decision'),
+      ]);
       setEvent(events.find((e) => e.id === id) || null);
+      setTasks(taskList.filter((t) => t.event_id === id));
+      setReports(reportList.filter((r) => r.event_id === id));
+      setInterests(interestList.filter((i) => i.event_id === id));
+      setEstimates(estimateList.filter((s) => s.event_id === id));
+      setDecisions(decisionList.filter((d) => d.event_id === id));
+    } catch (e) {
+      setError(e);
+      setEvent(null);
+    } finally {
       setLoading(false);
-      return;
     }
-    const [events, taskList, reportList, interestList, estimateList, decisionList] = await Promise.all([
-      fetchList('event'), fetchList('outreach_task'), fetchList('outreach_report'),
-      fetchList('interest_record'), fetchList('estimate_snapshot'), fetchList('outreach_decision'),
-    ]);
-    setEvent(events.find((e) => e.id === id) || null);
-    setTasks(taskList.filter((t) => t.event_id === id));
-    setReports(reportList.filter((r) => r.event_id === id));
-    setInterests(interestList.filter((i) => i.event_id === id));
-    setEstimates(estimateList.filter((s) => s.event_id === id));
-    setDecisions(decisionList.filter((d) => d.event_id === id));
-    setLoading(false);
   };
   useEffect(() => { load(); }, [id, isResident]);
 
@@ -85,7 +94,36 @@ export default function EventDetail() {
     await load();
   };
 
-  if (loading) return <PageShell title="Event"><p className="text-muted-foreground">Loading…</p></PageShell>;
+  if (loading) {
+    return (
+      <PageShell title="Event">
+        <div className="space-y-4" role="status" aria-busy="true">
+          <span className="sr-only">Loading event</span>
+          <div className="h-48 animate-pulse rounded-xl border bg-white sm:h-64" aria-hidden="true" />
+          <div className="grid gap-4 lg:grid-cols-3">
+            <div className="h-56 animate-pulse rounded-xl border bg-white lg:col-span-2" aria-hidden="true" />
+            <div className="h-56 animate-pulse rounded-xl border bg-white" aria-hidden="true" />
+          </div>
+        </div>
+      </PageShell>
+    );
+  }
+
+  if (error) {
+    return (
+      <PageShell title="Event">
+        <ErrorState
+          permission={isPermissionError(error)}
+          title={isPermissionError(error) ? 'You do not have permission to view this information.' : "We couldn't load this event."}
+          description={isPermissionError(error) ? 'Ask a coordinator if you need access to this event.' : 'Please check your connection and try again.'}
+          onRetry={load}
+        />
+        <div className="mt-4">
+          <Button asChild variant="outline"><Link to="/events"><ArrowLeft className="mr-2 h-4 w-4" aria-hidden="true" />Back to Events</Link></Button>
+        </div>
+      </PageShell>
+    );
+  }
 
   if (!event) {
     return (
@@ -167,9 +205,9 @@ export default function EventDetail() {
       title={event.title}
       description={event.description || 'No description provided.'}
       actions={
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={() => setOpen(true)}><Pencil className="mr-2 h-4 w-4" />Edit Event</Button>
-          <Button asChild className="bg-rose-600 hover:bg-rose-700"><Link to="/tasks"><ClipboardList className="mr-2 h-4 w-4" />Assign Outreach Task</Link></Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setOpen(true)}><Pencil className="mr-2 h-4 w-4" aria-hidden="true" />Edit Event</Button>
+          <Button asChild className="bg-rose-600 hover:bg-rose-700"><Link to="/tasks"><ClipboardList className="mr-2 h-4 w-4" aria-hidden="true" />Assign Outreach Task</Link></Button>
         </div>
       }
     >

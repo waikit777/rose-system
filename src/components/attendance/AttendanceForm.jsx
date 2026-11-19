@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import Field from '@/components/forms/Field';
 import DiscardChangesDialog from '@/components/forms/DiscardChangesDialog';
 import { focusFirstError, friendlyError } from '@/lib/formErrors';
@@ -126,8 +126,12 @@ export default function AttendanceForm({ open, onOpenChange, events, initial, su
     <>
       <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : requestClose())}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-          <DialogHeader><DialogTitle>{initial?.id ? 'Edit Attendance' : 'Record Attendance'}</DialogTitle></DialogHeader>
-          <p className="-mt-2 text-xs text-muted-foreground">Fields marked <span className="text-rose-600">*</span> are required.</p>
+          <DialogHeader>
+            <DialogTitle>{initial?.id ? 'Edit Attendance' : 'Record Attendance'}</DialogTitle>
+            <DialogDescription>
+              Record the attendance outcome for an event. Fields marked <span className="text-rose-600">*</span> are required.
+            </DialogDescription>
+          </DialogHeader>
           <div className="space-y-4">
             <Field name="event_id" label="Event" required error={errors.event_id}>
               <Select value={form.event_id} onValueChange={(v) => set('event_id', v)} disabled={saving}>

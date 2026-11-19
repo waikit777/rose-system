@@ -9,11 +9,17 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import DecisionBadge from '@/components/decisions/DecisionBadge';
 import DecisionForm from '@/components/decisions/DecisionForm';
+import ConfirmDialog from '@/components/ConfirmDialog';
+import EmptyState from '@/components/EmptyState';
+import ErrorState from '@/components/ErrorState';
+import SkeletonGrid from '@/components/SkeletonGrid';
 import { decisionLabel, STANDARD_ACTIONS } from '@/lib/decisions';
 import { userDisplayName } from '@/lib/userName';
+import { friendlyError } from '@/lib/formErrors';
+import { isPermissionError } from '@/lib/loadErrors';
 import {
   Plus, Inbox, User, CalendarDays, Clock, BadgeCheck, AlertTriangle,
-  ArrowRight, TrendingUp, TrendingDown, Pause, Pencil, Trash2,
+  ArrowRight, TrendingUp, TrendingDown, Pause, Pencil, Trash2, FilterX,
 } from 'lucide-react';
 
 const STALE_DAYS = 14;
@@ -54,25 +60,35 @@ export default function Decisions() {
   const [events, setEvents] = useState([]);
   const [assignees, setAssignees] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [filters, setFilters] = useState({ event: 'all', type: 'all', review: 'all' });
 
   const load = async () => {
     setLoading(true);
-    const [decRes, eventRes] = await Promise.all([
-      base44.functions.invoke('supabaseData', { entity: 'outreach_decision', action: 'list' }),
-      base44.functions.invoke('supabaseData', { entity: 'event', action: 'list' }),
-    ]);
-    setItems(decRes.data?.items || []);
-    setEvents(eventRes.data?.items || []);
-    if (isCoordinator) {
-      try {
-        const r = await base44.functions.invoke('listAssignees', {});
-        setAssignees(r.data?.assignees || []);
-      } catch { setAssignees([]); }
+    setError(null);
+    try {
+      const [decRes, eventRes] = await Promise.all([
+        base44.functions.invoke('supabaseData', { entity: 'outreach_decision', action: 'list' }),
+        base44.functions.invoke('supabaseData', { entity: 'event', action: 'list' }),
+      ]);
+      setItems(decRes.data?.items || []);
+      setEvents(eventRes.data?.items || []);
+      if (isCoordinator) {
+        try {
+          const r = await base44.functions.invoke('listAssignees', {});
+          setAssignees(r.data?.assignees || []);
+        } catch { setAssignees([]); }
+      }
+    } catch (e) {
+      setError(e);
+      setItems([]);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
   useEffect(() => { load(); }, []);
 
@@ -117,15 +133,22 @@ export default function Decisions() {
       toast({ title: editing?.id ? 'Decision updated' : 'Decision recorded', description: `${decisionLabel(payload.decision_type)} — ${events.find((e) => e.id === payload.event_id)?.title || 'event'}` });
       setOpen(false); setEditing(null); await load();
     } catch (e) {
-      toast({ title: 'Could not save decision', description: e.message, variant: 'destructive' });
+      toast({ title: 'Could not save decision', description: friendlyError(e, 'The decision could not be saved. Please try again.'), variant: 'destructive' });
     }
   };
-  const remove = async (id) => {
+  // Deleting a decision is permanent, so it goes through a confirmation.
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await base44.functions.invoke('supabaseData', { entity: 'outreach_decision', action: 'delete', id });
-      toast({ title: 'Decision deleted' }); await load();
+      await base44.functions.invoke('supabaseData', { entity: 'outreach_decision', action: 'delete', id: deleteTarget.id });
+      toast({ title: 'Decision deleted' });
+      setDeleteTarget(null);
+      await load();
     } catch (e) {
-      toast({ title: 'Could not delete decision', description: e.message, variant: 'destructive' });
+      toast({ title: 'Could not delete decision', description: friendlyError(e, 'The decision could not be deleted. Please try again.'), variant: 'destructive' });
+    } finally {
+      setDeleting(false);
     }
   };
   const acknowledge = async (id) => {
@@ -133,9 +156,25 @@ export default function Decisions() {
       await base44.functions.invoke('supabaseData', { entity: 'outreach_decision', action: 'acknowledge', id });
       toast({ title: 'Decision acknowledged', description: 'The updated outreach instructions are confirmed.' }); await load();
     } catch (e) {
-      toast({ title: 'Could not acknowledge', description: e.message, variant: 'destructive' });
+      toast({ title: 'Could not acknowledge', description: friendlyError(e, 'The decision could not be acknowledged. Please try again.'), variant: 'destructive' });
     }
   };
+
+  const hasFilters = filters.event !== 'all' || filters.type !== 'all' || filters.review !== 'all';
+  const clearFilters = () => setFilters({ event: 'all', type: 'all', review: 'all' });
+
+  if (error) {
+    return (
+      <PageShell title="Outreach Decisions" description="A clear log of outreach decisions and their review status.">
+        <ErrorState
+          permission={isPermissionError(error)}
+          title={isPermissionError(error) ? 'You do not have permission to view this information.' : "We couldn't load the outreach decisions."}
+          description={isPermissionError(error) ? 'Ask a coordinator if you need access to decisions.' : 'Please check your connection and try again.'}
+          onRetry={load}
+        />
+      </PageShell>
+    );
+  }
 
   return (
     <PageShell
@@ -143,29 +182,33 @@ export default function Decisions() {
       description={isCoordinator ? 'A clear log of outreach decisions. The coordinator owns every decision.' : 'Decisions made by coordinators affecting your events.'}
       actions={isCoordinator && <Button onClick={() => { setEditing(null); setOpen(true); }} className="bg-rose-600 hover:bg-rose-700"><Plus className="h-4 w-4 mr-2" />Record Decision</Button>}
     >
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        {ACTION_CARDS.map((c) => (
-          <SummaryCard key={c.label} icon={c.icon} iconClass={c.iconClass} label={c.label} value={counts[c.label] || 0} />
-        ))}
-      </div>
+      {loading ? (
+        <SkeletonGrid count={5} height="h-24" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5" label="Loading decision summary" />
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          {ACTION_CARDS.map((c) => (
+            <SummaryCard key={c.label} icon={c.icon} iconClass={c.iconClass} label={c.label} value={counts[c.label] || 0} />
+          ))}
+        </div>
+      )}
 
       <div className="mt-6 grid gap-3 sm:grid-cols-3">
         <Select value={filters.event} onValueChange={(v) => setFilters((f) => ({ ...f, event: v }))}>
-          <SelectTrigger><SelectValue placeholder="All events" /></SelectTrigger>
+          <SelectTrigger aria-label="Filter decisions by event"><SelectValue placeholder="All events" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All events</SelectItem>
             {events.map((e) => <SelectItem key={e.id} value={e.id}>{e.title}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={filters.type} onValueChange={(v) => setFilters((f) => ({ ...f, type: v }))}>
-          <SelectTrigger><SelectValue placeholder="All actions" /></SelectTrigger>
+          <SelectTrigger aria-label="Filter decisions by action"><SelectValue placeholder="All actions" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All actions</SelectItem>
             {STANDARD_ACTIONS.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={filters.review} onValueChange={(v) => setFilters((f) => ({ ...f, review: v }))}>
-          <SelectTrigger><SelectValue placeholder="All review statuses" /></SelectTrigger>
+          <SelectTrigger aria-label="Filter decisions by review status"><SelectValue placeholder="All review statuses" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All review statuses</SelectItem>
             <SelectItem value="current">Current</SelectItem>
@@ -178,13 +221,17 @@ export default function Decisions() {
       {loading ? (
         <div className="mt-4 grid gap-4 lg:grid-cols-2">{[0, 1, 2, 3].map((i) => <div key={i} className="h-40 rounded-xl bg-white shadow-sm animate-pulse" />)}</div>
       ) : sorted.length === 0 ? (
-        <Card className="mt-4 shadow-sm">
-          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-rose-600"><Inbox className="h-6 w-6" /></div>
-            <h3 className="mt-4 font-medium">No decisions recorded</h3>
-            <p className="mt-1 text-sm text-muted-foreground">{items.length === 0 ? (isCoordinator ? 'Record a decision to get started.' : 'No decisions have been recorded yet.') : 'No decisions match your filters.'}</p>
-          </CardContent>
-        </Card>
+        <EmptyState
+          className="mt-4"
+          icon={Inbox}
+          title={items.length === 0 ? 'No coordinator decisions recorded.' : 'No decisions match the current filters.'}
+          description={items.length === 0
+            ? (isCoordinator ? 'Record a decision to keep the outreach log complete.' : 'Decisions made by coordinators will appear here.')
+            : 'Try a different event, action or review status.'}
+          action={items.length === 0
+            ? (isCoordinator && <Button onClick={() => { setEditing(null); setOpen(true); }} className="bg-rose-600 hover:bg-rose-700"><Plus className="mr-2 h-4 w-4" aria-hidden="true" />Record Decision</Button>)
+            : (hasFilters && <Button variant="outline" onClick={clearFilters}><FilterX className="mr-2 h-4 w-4" aria-hidden="true" />Clear Filters</Button>)}
+        />
       ) : (
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
           {sorted.map((d) => {
@@ -194,7 +241,7 @@ export default function Decisions() {
                 <CardContent className="flex flex-1 flex-col p-5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <h3 className="truncate font-medium">{eventTitle(d.event_id)}</h3>
+                      <h3 className="break-words font-medium">{eventTitle(d.event_id)}</h3>
                       <div className="mt-1.5 flex flex-wrap items-center gap-2">
                         <DecisionBadge label={labelOf(d)} />
                         <ReviewBadge cat={cat} />
@@ -211,14 +258,14 @@ export default function Decisions() {
                     <Field icon={BadgeCheck} label="Acknowledgement" value={d.acknowledgement_status === 'acknowledged' ? `Acknowledged by ${personName(d.acknowledged_by_id)}` : 'Pending acknowledgement'} muted={d.acknowledgement_status !== 'acknowledged'} />
                   </div>
 
-                  <div className="mt-5 flex justify-end gap-2 pt-1">
+                  <div className="mt-5 flex flex-wrap justify-end gap-3 pt-1">
                     {d.acknowledgement_status !== 'acknowledged' && canAcknowledge && (
                       <Button variant="outline" size="sm" onClick={() => acknowledge(d.id)}><BadgeCheck className="h-4 w-4 mr-1" />Acknowledge</Button>
                     )}
                     {isCoordinator && (
                       <>
-                        <Button variant="outline" size="sm" aria-label="Edit decision" onClick={() => { setEditing(d); setOpen(true); }}><Pencil className="h-4 w-4" /></Button>
-                        <Button variant="outline" size="sm" aria-label="Delete decision" onClick={() => remove(d.id)}><Trash2 className="h-4 w-4" /></Button>
+                        <Button variant="outline" size="icon" aria-label={`Edit decision for ${eventTitle(d.event_id)}`} onClick={() => { setEditing(d); setOpen(true); }}><Pencil className="h-4 w-4" aria-hidden="true" /></Button>
+                        <Button variant="outline" size="icon" aria-label={`Delete decision for ${eventTitle(d.event_id)}`} onClick={() => setDeleteTarget(d)}><Trash2 className="h-4 w-4" aria-hidden="true" /></Button>
                       </>
                     )}
                   </div>
@@ -232,6 +279,18 @@ export default function Decisions() {
       {isCoordinator && (
         <DecisionForm open={open} onOpenChange={setOpen} events={events} assignees={assignees} initial={editing} onSubmit={handleSubmit} />
       )}
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(o) => { if (!o) setDeleteTarget(null); }}
+        title="Delete this decision?"
+        description={deleteTarget
+          ? `The ${labelOf(deleteTarget)} decision for "${eventTitle(deleteTarget.event_id)}" will be permanently deleted from the outreach log. This cannot be undone.`
+          : ''}
+        confirmLabel="Delete Decision"
+        busy={deleting}
+        onConfirm={confirmDelete}
+      />
     </PageShell>
   );
 }

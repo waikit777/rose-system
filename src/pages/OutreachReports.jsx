@@ -15,8 +15,12 @@ import DeletedReportsSection from '@/components/reports/DeletedReportsSection';
 import ReportEditDialog from '@/components/reports/ReportEditDialog';
 import { resolveLeaderName } from '@/lib/leaderName';
 import { friendlyError } from '@/lib/formErrors';
+import { isPermissionError } from '@/lib/loadErrors';
+import EmptyState from '@/components/EmptyState';
+import ErrorState from '@/components/ErrorState';
+import SkeletonGrid from '@/components/SkeletonGrid';
 import { useToast } from '@/components/ui/use-toast';
-import { Plus, CheckCircle2, User, CalendarDays, Radio, Users, ThumbsUp, Phone, Inbox, AlertTriangle, FileText, Trash2, Pencil } from 'lucide-react';
+import { Plus, CheckCircle2, User, CalendarDays, Radio, Users, ThumbsUp, Phone, Inbox, AlertTriangle, FileText, Trash2, Pencil, FilterX } from 'lucide-react';
 
 const CHANNELS = ['Door-to-Door', 'Phone', 'Paper Form', 'Community Meeting', 'SMS/WhatsApp', 'Social Media', 'Email', 'Other'];
 const REPORT_STATUSES = ['Submitted', 'Missing', 'Late', 'Updated', 'Possible Duplicate'];
@@ -32,6 +36,7 @@ export default function OutreachReports() {
   const [events, setEvents] = useState([]);
   const [assignees, setAssignees] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [open, setOpen] = useState(false);
   const [filters, setFilters] = useState({ event: 'all', leader: 'all', status: 'all', channel: 'all' });
   const [presetTaskId, setPresetTaskId] = useState('');
@@ -41,33 +46,40 @@ export default function OutreachReports() {
 
   const load = async () => {
     setLoading(true);
-    const [reportRes, taskRes, eventRes] = await Promise.all([
-      base44.functions.invoke('supabaseData', { entity: 'outreach_report', action: 'list' }),
-      base44.functions.invoke('supabaseData', { entity: 'outreach_task', action: 'list' }),
-      base44.functions.invoke('supabaseData', { entity: 'event', action: 'list' }),
-    ]);
-    setItems(reportRes.data?.items || []);
-    setProfiles(reportRes.data?.profiles || []);
-    setTasks(taskRes.data?.items || []);
-    setEvents(eventRes.data?.items || []);
-    if (isCoordinator) {
-      try {
-        const res = await base44.functions.invoke('listAssignees', {});
-        setAssignees(res.data?.assignees || []);
-      } catch { setAssignees([]); }
+    setError(null);
+    try {
+      const [reportRes, taskRes, eventRes] = await Promise.all([
+        base44.functions.invoke('supabaseData', { entity: 'outreach_report', action: 'list' }),
+        base44.functions.invoke('supabaseData', { entity: 'outreach_task', action: 'list' }),
+        base44.functions.invoke('supabaseData', { entity: 'event', action: 'list' }),
+      ]);
+      setItems(reportRes.data?.items || []);
+      setProfiles(reportRes.data?.profiles || []);
+      setTasks(taskRes.data?.items || []);
+      setEvents(eventRes.data?.items || []);
+      if (isCoordinator) {
+        try {
+          const res = await base44.functions.invoke('listAssignees', {});
+          setAssignees(res.data?.assignees || []);
+        } catch { setAssignees([]); }
+      }
+      if (isAdmin) {
+        // Deleted Reports are Admin-only and queried separately — the active list
+        // never returns soft-deleted rows.
+        try {
+          const res = await base44.functions.invoke('supabaseData', { entity: 'outreach_report', action: 'listDeleted' });
+          setDeleted({ items: res.data?.items || [], profiles: res.data?.profiles || [] });
+        } catch { setDeleted({ items: [], profiles: [] }); }
+      }
+      const urlParams = new URLSearchParams(window.location.search);
+      const task = urlParams.get('task');
+      if (task) { setPresetTaskId(task); setOpen(true); }
+    } catch (e) {
+      setError(e);
+      setItems([]);
+    } finally {
+      setLoading(false);
     }
-    if (isAdmin) {
-      // Deleted Reports are Admin-only and queried separately — the active list
-      // never returns soft-deleted rows.
-      try {
-        const res = await base44.functions.invoke('supabaseData', { entity: 'outreach_report', action: 'listDeleted' });
-        setDeleted({ items: res.data?.items || [], profiles: res.data?.profiles || [] });
-      } catch { setDeleted({ items: [], profiles: [] }); }
-    }
-    setLoading(false);
-    const urlParams = new URLSearchParams(window.location.search);
-    const task = urlParams.get('task');
-    if (task) { setPresetTaskId(task); setOpen(true); }
   };
   useEffect(() => { load(); }, []);
 
@@ -159,7 +171,26 @@ export default function OutreachReports() {
   const missingTasks = tasks.filter((t) => t.due_date && t.due_date < today && !reportedTaskIds.has(t.id));
   const showMissing = filters.status === 'all' || filters.status === 'Missing';
 
+  const hasFilters = filters.event !== 'all' || filters.leader !== 'all' || filters.status !== 'all' || filters.channel !== 'all';
+  const clearFilters = () => setFilters({ event: 'all', leader: 'all', status: 'all', channel: 'all' });
+
   const openNew = () => { setPresetTaskId(''); setOpen(true); };
+
+  if (error) {
+    return (
+      <PageShell
+        title={isCoordinator ? 'Outreach Reports' : 'My Outreach Reports'}
+        description={isCoordinator ? 'Review reports submitted by community leaders and add assisted entries.' : 'Submit reports on outreach you have conducted.'}
+      >
+        <ErrorState
+          permission={isPermissionError(error)}
+          title={isPermissionError(error) ? 'You do not have permission to view this information.' : "We couldn't load the outreach reports."}
+          description={isPermissionError(error) ? 'Ask a coordinator if you need access to these reports.' : 'Please check your connection and try again.'}
+          onRetry={load}
+        />
+      </PageShell>
+    );
+  }
 
   return (
     <PageShell
@@ -169,7 +200,7 @@ export default function OutreachReports() {
     >
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Select value={filters.event} onValueChange={(v) => setFilters((f) => ({ ...f, event: v }))}>
-          <SelectTrigger><SelectValue placeholder="All events" /></SelectTrigger>
+          <SelectTrigger aria-label="Filter reports by event"><SelectValue placeholder="All events" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All events</SelectItem>
             {events.map((e) => <SelectItem key={e.id} value={e.id}>{e.title}</SelectItem>)}
@@ -177,7 +208,7 @@ export default function OutreachReports() {
         </Select>
         {isCoordinator && (
           <Select value={filters.leader} onValueChange={(v) => setFilters((f) => ({ ...f, leader: v }))}>
-            <SelectTrigger><SelectValue placeholder="All leaders" /></SelectTrigger>
+            <SelectTrigger aria-label="Filter reports by community leader"><SelectValue placeholder="All leaders" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All leaders</SelectItem>
               {assignees.map((a) => <SelectItem key={a.id} value={a.id}>{userDisplayName(a)}</SelectItem>)}
@@ -185,14 +216,14 @@ export default function OutreachReports() {
           </Select>
         )}
         <Select value={filters.status} onValueChange={(v) => setFilters((f) => ({ ...f, status: v }))}>
-          <SelectTrigger><SelectValue placeholder="All statuses" /></SelectTrigger>
+          <SelectTrigger aria-label="Filter reports by status"><SelectValue placeholder="All statuses" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
             {REPORT_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={filters.channel} onValueChange={(v) => setFilters((f) => ({ ...f, channel: v }))}>
-          <SelectTrigger><SelectValue placeholder="All channels" /></SelectTrigger>
+          <SelectTrigger aria-label="Filter reports by outreach channel"><SelectValue placeholder="All channels" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All channels</SelectItem>
             {CHANNELS.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
@@ -227,15 +258,18 @@ export default function OutreachReports() {
       )}
 
       {loading ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{[0, 1, 2, 3].map((i) => <div key={i} className="h-52 rounded-xl bg-white shadow-sm animate-pulse" />)}</div>
+        <SkeletonGrid count={4} height="h-52" label="Loading outreach reports" />
       ) : filtered.length === 0 ? (
-        <Card className="shadow-sm">
-          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-rose-600"><Inbox className="h-6 w-6" /></div>
-            <h3 className="mt-4 font-medium">No reports found</h3>
-            <p className="mt-1 text-sm text-muted-foreground">{items.length === 0 ? (isCoordinator ? 'Add an assisted report to get started.' : 'Submit a report to get started.') : 'Try adjusting your filters.'}</p>
-          </CardContent>
-        </Card>
+        <EmptyState
+          icon={Inbox}
+          title={items.length === 0 ? 'No outreach reports yet.' : 'No outreach reports match the current filters.'}
+          description={items.length === 0
+            ? (isCoordinator ? 'Add an assisted report to record outreach conducted offline.' : 'Submit a report after your outreach activity.')
+            : 'Try a different event, leader, status or channel.'}
+          action={items.length === 0
+            ? <Button onClick={openNew} className="bg-rose-600 hover:bg-rose-700"><Plus className="mr-2 h-4 w-4" aria-hidden="true" />{isCoordinator ? 'Add Assisted Report' : 'Submit Report'}</Button>
+            : (hasFilters && <Button variant="outline" onClick={clearFilters}><FilterX className="mr-2 h-4 w-4" aria-hidden="true" />Clear Filters</Button>)}
+        />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {filtered.map((r) => {
@@ -288,12 +322,12 @@ export default function OutreachReports() {
                       {isAdmin && (
                         <Button
                           variant="ghost"
-                          size="sm"
+                          size="icon"
                           className="text-rose-600 hover:text-rose-700"
-                          aria-label="Delete report"
+                          aria-label={`Delete the report for ${taskTitle(r.outreach_task_id)}`}
                           onClick={() => setDeleteTarget(r)}
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </Button>
                       )}
                     </div>

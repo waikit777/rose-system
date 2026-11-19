@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import Field from '@/components/forms/Field';
 import DiscardChangesDialog from '@/components/forms/DiscardChangesDialog';
 import { focusFirstError, friendlyError } from '@/lib/formErrors';
@@ -86,8 +86,12 @@ export default function TaskForm({ open, onOpenChange, initial, events, assignee
     <>
       <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : requestClose())}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-          <DialogHeader><DialogTitle>{editing ? 'Edit Outreach Task' : 'Assign Outreach Task'}</DialogTitle></DialogHeader>
-          <p className="-mt-2 text-xs text-muted-foreground">Fields marked <span className="text-rose-600">*</span> are required.</p>
+          <DialogHeader>
+            <DialogTitle>{editing ? 'Edit Outreach Task' : 'Assign Outreach Task'}</DialogTitle>
+            <DialogDescription>
+              Assign outreach work to a community leader. Fields marked <span className="text-rose-600">*</span> are required.
+            </DialogDescription>
+          </DialogHeader>
           <div className="space-y-5">
             <section className="space-y-3">
               <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Assignment</h4>

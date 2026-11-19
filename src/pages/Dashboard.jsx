@@ -8,6 +8,9 @@ import Panel from '@/components/dashboard/Panel';
 import ManagementOverview from '@/components/dashboard/ManagementOverview';
 import NeedsAttention from '@/components/dashboard/NeedsAttention';
 import RecentActivity from '@/components/dashboard/RecentActivity';
+import EmptyState from '@/components/EmptyState';
+import ErrorState from '@/components/ErrorState';
+import { isPermissionError } from '@/lib/loadErrors';
 import { relativeTime } from '@/lib/relativeTime';
 import {
   Users, TrendingUp, AlertCircle, Flame, Clock, History, Gauge, BarChart3,
@@ -82,29 +85,66 @@ export default function Dashboard() {
 
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(isCoord);
+  const [error, setError] = useState(null);
 
   // One authorised request. The backend resolves the role from the session and
   // returns only the summary that role may see.
-  useEffect(() => {
-    if (!isCoord) return;
-    (async () => {
-      setLoading(true);
+  const load = async () => {
+    setLoading(true);
+    setError(null);
+    try {
       const res = await base44.functions.invoke('supabaseData', { action: 'dashboard' });
       setSummary(res.data || null);
+    } catch (e) {
+      setError(e);
+      setSummary(null);
+    } finally {
       setLoading(false);
-    })();
-  }, [isCoord]);
+    }
+  };
+
+  useEffect(() => { if (isCoord) load(); }, [isCoord]);
 
   if (!isCoord) return <RoleDashboard role={role} firstName={firstName} />;
 
-  if (loading || !summary) {
+  const header = (
+    <header>
+      <h1 className="break-words text-xl font-semibold tracking-tight sm:text-2xl">Welcome back, {firstName}</h1>
+      <p className="mt-1 text-sm text-muted-foreground">Here's your outreach &amp; demand overview for today.</p>
+    </header>
+  );
+
+  if (loading) {
     return (
       <div className="space-y-8">
-        <header>
-          <h1 className="text-2xl font-semibold tracking-tight">Welcome back, {firstName}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Here's your outreach &amp; demand overview for today.</p>
-        </header>
+        {header}
         <DashboardSkeleton />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="space-y-8">
+        {header}
+        <ErrorState
+          permission={isPermissionError(error)}
+          title={isPermissionError(error) ? 'You do not have permission to view this information.' : "We couldn't load your dashboard."}
+          description={isPermissionError(error) ? 'Contact an administrator if you believe you should have access.' : 'Please check your connection and try again.'}
+          onRetry={load}
+        />
+      </div>
+    );
+  }
+
+  if (!summary) {
+    return (
+      <div className="space-y-8">
+        {header}
+        <EmptyState
+          title="No dashboard data available yet."
+          description="Figures appear once events, outreach tasks and reports have been recorded."
+        />
       </div>
     );
   }

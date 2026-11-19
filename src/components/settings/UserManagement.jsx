@@ -9,12 +9,14 @@ import {
 import { useToast } from '@/components/ui/use-toast';
 import { queryClientInstance } from '@/lib/query-client';
 import { roleLabel } from '@/lib/roles';
-import { Loader2, ShieldCheck } from 'lucide-react';
+import { Loader2, ShieldCheck, FilterX } from 'lucide-react';
 import UserFilters from '@/components/settings/UserFilters';
 import UserTable from '@/components/settings/UserTable';
 import UserPagination from '@/components/settings/UserPagination';
+import ErrorState from '@/components/ErrorState';
 import { filterUsers, USERS_PER_PAGE } from '@/lib/userFilters';
 import { friendlyError } from '@/lib/formErrors';
+import { isPermissionError } from '@/lib/loadErrors';
 
 // Admin-only user management. Lists active ROSE profiles and lets an admin
 // change another user's authoritative Base44 role (with confirmation). The
@@ -25,6 +27,7 @@ export default function UserManagement() {
   const { toast } = useToast();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [pending, setPending] = useState(null); // { user, newRole }
   const [applying, setApplying] = useState(false);
   const [search, setSearch] = useState('');
@@ -34,15 +37,16 @@ export default function UserManagement() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       const res = await base44.functions.invoke('manageUsers', { action: 'list' });
       setUsers(res?.data?.users || []);
     } catch (e) {
-      toast({ variant: 'destructive', title: 'Could not load users', description: friendlyError(e, 'The user list could not be loaded. Please try again.') });
+      setError(e);
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, []);
 
   useEffect(() => { load(); }, [load]);
 
@@ -103,7 +107,18 @@ export default function UserManagement() {
   return (
     <div className="space-y-3">
       {loading ? (
-        <div className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading users…</div>
+        <div className="space-y-2" role="status" aria-busy="true">
+          <span className="sr-only">Loading users</span>
+          {[0, 1, 2, 3].map((i) => <div key={i} className="h-10 animate-pulse rounded-lg border bg-white" aria-hidden="true" />)}
+        </div>
+      ) : error ? (
+        <ErrorState
+          bare
+          permission={isPermissionError(error)}
+          title={isPermissionError(error) ? 'You do not have permission to view this information.' : "We couldn't load the users."}
+          description={isPermissionError(error) ? 'User management is limited to administrators.' : 'Please check your connection and try again.'}
+          onRetry={load}
+        />
       ) : users.length === 0 ? (
         <p className="text-muted-foreground">No active ROSE users found.</p>
       ) : (
@@ -117,9 +132,17 @@ export default function UserManagement() {
             onStatusChange={setStatusFilter}
           />
           {total === 0 ? (
-            <p className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">
-              No users found matching the current filters.
-            </p>
+            <div className="rounded-lg border border-dashed px-4 py-8 text-center">
+              <p className="text-sm font-medium">No users found matching the current filters.</p>
+              <p className="mt-1 text-sm text-muted-foreground">Try a different search term, role or status.</p>
+              <Button
+                variant="outline"
+                className="mt-4"
+                onClick={() => { setSearch(''); setRoleFilter('all'); setStatusFilter('all'); }}
+              >
+                <FilterX className="mr-2 h-4 w-4" aria-hidden="true" />Clear Filters
+              </Button>
+            </div>
           ) : (
             <>
               <UserTable

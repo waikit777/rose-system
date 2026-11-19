@@ -9,8 +9,8 @@ export default function Panel({ title, to, linkLabel, children, empty }) {
       <div className="flex items-center justify-between p-6 pb-3">
         <h3 className="text-sm font-semibold">{title}</h3>
         {to && (
-          <Link to={to} className="inline-flex items-center gap-1 text-xs text-rose-600 hover:text-rose-700">
-            {linkLabel || 'View all'}<ArrowRight className="h-3 w-3" />
+          <Link to={to} className="inline-flex items-center gap-1 rounded px-1 py-1 text-xs text-rose-600 hover:text-rose-700">
+            {linkLabel || 'View all'}<ArrowRight className="h-3 w-3" aria-hidden="true" />
           </Link>
         )}
       </div>

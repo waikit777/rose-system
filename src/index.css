@@ -89,4 +89,14 @@
   body {
     @apply bg-background text-foreground font-body;
   }
+
+  /* Clear keyboard focus indicator for every interactive element, including
+     links and cards that behave as links. Mouse users never see it. */
+  a:focus-visible,
+  [role="link"]:focus-visible,
+  [role="tab"]:focus-visible,
+  summary:focus-visible,
+  [tabindex]:not([tabindex="-1"]):focus-visible {
+    @apply outline outline-2 outline-offset-2 outline-ring;
+  }
 }

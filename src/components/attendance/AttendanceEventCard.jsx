@@ -73,7 +73,7 @@ export default function AttendanceEventCard({ event, summary, outcome, base, isC
       <CardContent className="flex flex-1 flex-col p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h3 className="font-medium">{event.title}</h3>
+            <h3 className="break-words font-medium">{event.title}</h3>
             <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
               <CalendarDays className="h-3.5 w-3.5" />{fmtDate(event.event_date)}
             </p>
@@ -82,7 +82,7 @@ export default function AttendanceEventCard({ event, summary, outcome, base, isC
         </div>
 
         <Section title="Registration & Check-in">
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <Stat label="Registered" value={summary.registered} tone="bg-rose-50/60" />
             <Stat label="QR checked in" value={summary.checked_in_qr} tone="bg-emerald-50/60" />
             <Stat label="Manual checked in" value={summary.checked_in_manual} tone="bg-violet-50/60" />
@@ -97,7 +97,7 @@ export default function AttendanceEventCard({ event, summary, outcome, base, isC
         </Section>
 
         <Section title="Attendance Outcome">
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <Stat label="Total arrivals" value={unknown(total)} tone="bg-rose-50/60" />
             <Stat label="Served" value={unknown(served)} tone="bg-emerald-50/60" />
             <Stat label="Not served" value={unknown(notServed)} tone="bg-amber-50/60" />
@@ -127,7 +127,7 @@ export default function AttendanceEventCard({ event, summary, outcome, base, isC
         </Section>
 
         <Section title="Estimate vs Actual">
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <Stat label="Base estimate" value={base != null ? base : 'Unknown'} tone="bg-blue-50/60" />
             <Stat label="Actual attendance" value={unknown(total)} tone="bg-blue-50/60" />
             <Stat label="Difference" value={formatDifference(total, base)} />
@@ -137,19 +137,19 @@ export default function AttendanceEventCard({ event, summary, outcome, base, isC
         {summary.notes && <p className="mt-3 line-clamp-2 text-sm text-muted-foreground">{summary.notes}</p>}
 
         {isCoordinator && (
-          <div className="mt-5 flex justify-end gap-2 pt-1">
-            <Button variant="outline" size="sm" aria-label="Edit attendance" onClick={() => onEdit(outcome || { event_id: event.id })}>
-              <Pencil className="h-4 w-4" />
+          <div className="mt-5 flex justify-end gap-3 pt-1">
+            <Button variant="outline" size="icon" aria-label="Edit attendance" onClick={() => onEdit(outcome || { event_id: event.id })}>
+              <Pencil className="h-4 w-4" aria-hidden="true" />
             </Button>
             {outcome && (
               <Button
                 variant="outline"
-                size="sm"
+                size="icon"
                 aria-label="Delete attendance record"
                 className="text-rose-600 hover:text-rose-700"
                 onClick={() => onDelete(outcome.id)}
               >
-                <Trash2 className="h-4 w-4" />
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
               </Button>
             )}
           </div>

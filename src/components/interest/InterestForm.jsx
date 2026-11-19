@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import Field from '@/components/forms/Field';
 import DiscardChangesDialog from '@/components/forms/DiscardChangesDialog';
 import { focusFirstError, friendlyError, numberError } from '@/lib/formErrors';
@@ -91,10 +91,13 @@ export default function InterestForm({ open, onOpenChange, events, onSubmit }) {
     <>
       <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : requestClose())}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-          <DialogHeader><DialogTitle>New Interest Record</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>New Interest Record</DialogTitle>
+            <DialogDescription>
+              A coded reference is generated automatically and no personal details are stored. Fields marked <span className="text-rose-600">*</span> are required.
+            </DialogDescription>
+          </DialogHeader>
           <div className="space-y-5">
-            <p className="text-xs text-muted-foreground">A coded reference is generated automatically. No personal details are stored.</p>
-            <p className="-mt-3 text-xs text-muted-foreground">Fields marked <span className="text-rose-600">*</span> are required.</p>
 
             <section className="space-y-3">
               <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Record Details</h4>

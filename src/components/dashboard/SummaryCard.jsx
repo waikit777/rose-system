@@ -10,8 +10,8 @@ export default function SummaryCard({ icon: Icon, iconClass, label, value, sub }
             <Icon className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <p className="text-sm text-muted-foreground truncate">{label}</p>
-            <p className="text-2xl font-semibold leading-tight">{value}</p>
+            <p className="text-sm text-muted-foreground break-words">{label}</p>
+            <p className="break-words text-2xl font-semibold leading-tight">{value}</p>
           </div>
         </div>
         {sub && <p className="mt-3 text-xs text-muted-foreground">{sub}</p>}

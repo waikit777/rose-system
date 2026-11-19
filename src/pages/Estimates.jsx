@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
 import PageShell from '@/components/PageShell';
 import SummaryCard from '@/components/dashboard/SummaryCard';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -9,6 +11,10 @@ import StatusBadge from '@/components/StatusBadge';
 import WarningChip from '@/components/estimates/WarningChip';
 import ComparisonBars from '@/components/estimates/ComparisonBars';
 import AiEstimateSection from '@/components/estimates/AiEstimateSection';
+import EmptyState from '@/components/EmptyState';
+import ErrorState from '@/components/ErrorState';
+import SkeletonGrid from '@/components/SkeletonGrid';
+import { isPermissionError } from '@/lib/loadErrors';
 import { ThumbsUp, Users, Gauge, AlertTriangle, Info, CalendarDays, Inbox, Sliders } from 'lucide-react';
 
 const STALE_DAYS = 14;
@@ -66,6 +72,7 @@ export default function Estimates() {
   const [tasks, setTasks] = useState([]);
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [rates, setRates] = useState(() => {
     try { const s = localStorage.getItem('rose.attendance.rates'); if (s) return { ...DEFAULT_RATES, ...JSON.parse(s) }; } catch { /* ignore */ }
     return DEFAULT_RATES;
@@ -77,17 +84,24 @@ export default function Estimates() {
 
   const load = async () => {
     setLoading(true);
-    const [ev, ir, tk, rp] = await Promise.all([
-      base44.functions.invoke('supabaseData', { entity: 'event', action: 'list' }),
-      base44.functions.invoke('supabaseData', { entity: 'interest_record', action: 'list' }),
-      base44.functions.invoke('supabaseData', { entity: 'outreach_task', action: 'list' }),
-      base44.functions.invoke('supabaseData', { entity: 'outreach_report', action: 'list' }),
-    ]);
-    setEvents(ev.data?.items || []);
-    setInterests(ir.data?.items || []);
-    setTasks(tk.data?.items || []);
-    setReports(rp.data?.items || []);
-    setLoading(false);
+    setError(null);
+    try {
+      const [ev, ir, tk, rp] = await Promise.all([
+        base44.functions.invoke('supabaseData', { entity: 'event', action: 'list' }),
+        base44.functions.invoke('supabaseData', { entity: 'interest_record', action: 'list' }),
+        base44.functions.invoke('supabaseData', { entity: 'outreach_task', action: 'list' }),
+        base44.functions.invoke('supabaseData', { entity: 'outreach_report', action: 'list' }),
+      ]);
+      setEvents(ev.data?.items || []);
+      setInterests(ir.data?.items || []);
+      setTasks(tk.data?.items || []);
+      setReports(rp.data?.items || []);
+    } catch (e) {
+      setError(e);
+      setEvents([]);
+    } finally {
+      setLoading(false);
+    }
   };
   useEffect(() => { load(); }, []);
 
@@ -107,6 +121,19 @@ export default function Estimates() {
     const n = Number(v);
     setRates((r) => ({ ...r, [k]: isNaN(n) ? 0 : Math.max(0, Math.min(100, n)) }));
   };
+
+  if (error) {
+    return (
+      <PageShell title="Attendance Estimates" description="Transparent low, base and high attendance scenarios from configurable rates.">
+        <ErrorState
+          permission={isPermissionError(error)}
+          title={isPermissionError(error) ? 'You do not have permission to view this information.' : "We couldn't load the attendance estimates."}
+          description={isPermissionError(error) ? 'Estimates are limited to coordinators and administrators.' : 'Please check your connection and try again.'}
+          onRetry={load}
+        />
+      </PageShell>
+    );
+  }
 
   return (
     <PageShell
@@ -128,9 +155,9 @@ export default function Estimates() {
           </div>
           <p className="mt-1 text-xs text-muted-foreground">Attendance rates applied to active interest. Adjust to recalculate every scenario. Saved on this device.</p>
           <div className="mt-3 grid gap-3 sm:grid-cols-3">
-            <div><Label>Low rate (%)</Label><Input type="number" min="0" max="100" value={rates.low} onChange={(e) => setRate('low', e.target.value)} /></div>
-            <div><Label>Base rate (%)</Label><Input type="number" min="0" max="100" value={rates.base} onChange={(e) => setRate('base', e.target.value)} /></div>
-            <div><Label>High rate (%)</Label><Input type="number" min="0" max="100" value={rates.high} onChange={(e) => setRate('high', e.target.value)} /></div>
+            <div><Label htmlFor="rate-low">Low rate (%)</Label><Input id="rate-low" type="number" min="0" max="100" value={rates.low} onChange={(e) => setRate('low', e.target.value)} /></div>
+            <div><Label htmlFor="rate-base">Base rate (%)</Label><Input id="rate-base" type="number" min="0" max="100" value={rates.base} onChange={(e) => setRate('base', e.target.value)} /></div>
+            <div><Label htmlFor="rate-high">High rate (%)</Label><Input id="rate-high" type="number" min="0" max="100" value={rates.high} onChange={(e) => setRate('high', e.target.value)} /></div>
           </div>
           <p className="mt-3 text-xs text-muted-foreground">Example: active interest 60 with low 70% / base 85% / high 100% gives 42 / 51 / 60.</p>
         </CardContent>
@@ -145,15 +172,15 @@ export default function Estimates() {
       {!loading && <AiEstimateSection events={events} calcByEvent={calcByEvent} />}
 
       {loading ? (
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">{[0, 1, 2, 3].map((i) => <div key={i} className="h-72 rounded-xl bg-white shadow-sm animate-pulse" />)}</div>
+        <SkeletonGrid count={4} height="h-72" className="mt-4 grid gap-4 lg:grid-cols-2" label="Loading attendance estimates" />
       ) : events.length === 0 ? (
-        <Card className="mt-4 shadow-sm">
-          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-rose-600"><Inbox className="h-6 w-6" /></div>
-            <h3 className="mt-4 font-medium">No events to estimate</h3>
-            <p className="mt-1 text-sm text-muted-foreground">Create an event and record interest to see attendance scenarios.</p>
-          </CardContent>
-        </Card>
+        <EmptyState
+          className="mt-4"
+          icon={Inbox}
+          title="No events to estimate yet."
+          description="Create an event and record community interest to see attendance scenarios."
+          action={<Button asChild className="bg-rose-600 hover:bg-rose-700"><Link to="/events">Create Event</Link></Button>}
+        />
       ) : (
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
           {calcByEvent.map(({ event: e, calc }) => (
@@ -161,7 +188,7 @@ export default function Estimates() {
               <CardContent className="flex flex-1 flex-col p-5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h3 className="truncate font-medium">{e.title}</h3>
+                    <h3 className="break-words font-medium">{e.title}</h3>
                     <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground"><CalendarDays className="h-3.5 w-3.5" />Calculated: {calc.calcDate}</p>
                   </div>
                   <StatusBadge status={e.status} />

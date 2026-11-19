@@ -10,7 +10,12 @@ import EstimateActualChart from '@/components/research/EstimateActualChart';
 import UtilizationChart from '@/components/research/UtilizationChart';
 import CompletenessChart from '@/components/research/CompletenessChart';
 import TrendChart from '@/components/research/TrendChart';
-import { CalendarDays, Gauge, Users, TrendingUp, ShieldCheck, ClipboardCheck } from 'lucide-react';
+import EmptyState from '@/components/EmptyState';
+import ErrorState from '@/components/ErrorState';
+import SkeletonGrid from '@/components/SkeletonGrid';
+import { Button } from '@/components/ui/button';
+import { isPermissionError } from '@/lib/loadErrors';
+import { CalendarDays, Gauge, Users, TrendingUp, ShieldCheck, ClipboardCheck, FilterX, Inbox } from 'lucide-react';
 
 // Small-group suppression: counts of 1-4 are shown as "< 5" to protect privacy.
 const mask = (n) => (n === null || n === undefined ? 'Unknown' : n === 0 ? 0 : n < 5 ? '< 5' : n);
@@ -23,20 +28,24 @@ export default function AggregateResults() {
   const [items, setItems] = useState([]);
   const [baseRate, setBaseRate] = useState(85);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [filters, setFilters] = useState({ event: 'all', location: 'all', from: '', to: '' });
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const res = await base44.functions.invoke('researchSummary', { base_rate: 85 });
-        setItems(res.data?.items || []);
-        setBaseRate(res.data?.base_rate || 85);
-      } catch {
-        setItems([]);
-      }
+  const load = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await base44.functions.invoke('researchSummary', { base_rate: 85 });
+      setItems(res.data?.items || []);
+      setBaseRate(res.data?.base_rate || 85);
+    } catch (e) {
+      setError(e);
+      setItems([]);
+    } finally {
       setLoading(false);
-    })();
-  }, []);
+    }
+  };
+  useEffect(() => { load(); }, []);
 
   const locations = useMemo(() => {
     const set = new Set();
@@ -69,6 +78,22 @@ export default function AggregateResults() {
   const completenessData = [{ name: 'Recorded', value: recorded }, { name: 'Missing', value: missing }];
   const trendData = filtered.filter((r) => r.actual_attendance != null).map((r) => ({ date: r.event_date || '—', Actual: chartVal(r.actual_attendance) }));
 
+  const hasFilters = filters.event !== 'all' || filters.location !== 'all' || !!filters.from || !!filters.to;
+  const clearFilters = () => setFilters({ event: 'all', location: 'all', from: '', to: '' });
+
+  if (error) {
+    return (
+      <PageShell title="Research Summary" description="Privacy-protected aggregate reporting for research review.">
+        <ErrorState
+          permission={isPermissionError(error)}
+          title={isPermissionError(error) ? 'You do not have permission to view this information.' : "We couldn't load the research summary."}
+          description={isPermissionError(error) ? 'Ask a coordinator if you need access to the research summary.' : 'Please check your connection and try again.'}
+          onRetry={load}
+        />
+      </PageShell>
+    );
+  }
+
   return (
     <PageShell title="Research Summary" description="Privacy-protected aggregate reporting for research review.">
       <div className="flex items-start gap-2 rounded-lg border border-rose-100 bg-rose-50 p-3 text-sm text-rose-700">
@@ -76,13 +101,17 @@ export default function AggregateResults() {
         <span>Aggregate event-level data only. Individual community interest and participant-level records are excluded. Estimated attendance uses a {baseRate}% attendance rate applied to active interest. Per-event counts from fewer than 5 people are suppressed to protect small groups; averages built from fewer than 5 events are shown as &lt; 5. Reporting completeness is a workflow metric and is not suppressed.</span>
       </div>
 
-      <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <SummaryCard icon={CalendarDays} iconClass="bg-rose-100 text-rose-600" label="Total Events" value={filtered.length} />
-        <SummaryCard icon={TrendingUp} iconClass="bg-blue-100 text-blue-600" label="Avg Estimated" value={avgEst != null ? protect(fmt1(avgEst), withEst.length) : 'Unknown'} />
-        <SummaryCard icon={Users} iconClass="bg-emerald-100 text-emerald-600" label="Avg Actual" value={avgActual != null ? protect(fmt1(avgActual), withActual.length) : 'Unknown'} />
-        <SummaryCard icon={Gauge} iconClass="bg-amber-100 text-amber-600" label="Avg Capacity Use" value={avgUtil != null ? `${protect(fmt1(avgUtil), withUtil.length)}%` : 'Unknown'} />
-        <SummaryCard icon={ClipboardCheck} iconClass="bg-violet-100 text-violet-600" label="Avg Reporting" value={avgComp != null ? `${fmt1(avgComp)}%` : 'N/A'} />
-      </div>
+      {loading ? (
+        <SkeletonGrid count={5} height="h-24" className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-5" label="Loading research figures" />
+      ) : (
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          <SummaryCard icon={CalendarDays} iconClass="bg-rose-100 text-rose-600" label="Total Events" value={filtered.length} />
+          <SummaryCard icon={TrendingUp} iconClass="bg-blue-100 text-blue-600" label="Avg Estimated" value={avgEst != null ? protect(fmt1(avgEst), withEst.length) : 'Unknown'} />
+          <SummaryCard icon={Users} iconClass="bg-emerald-100 text-emerald-600" label="Avg Actual" value={avgActual != null ? protect(fmt1(avgActual), withActual.length) : 'Unknown'} />
+          <SummaryCard icon={Gauge} iconClass="bg-amber-100 text-amber-600" label="Avg Capacity Use" value={avgUtil != null ? `${protect(fmt1(avgUtil), withUtil.length)}%` : 'Unknown'} />
+          <SummaryCard icon={ClipboardCheck} iconClass="bg-violet-100 text-violet-600" label="Avg Reporting" value={avgComp != null ? `${fmt1(avgComp)}%` : 'N/A'} />
+        </div>
+      )}
 
       <Card className="mt-4 shadow-sm">
         <CardContent className="p-4">
@@ -120,14 +149,42 @@ export default function AggregateResults() {
       </Card>
 
       {loading ? (
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">{[0, 1, 2, 3].map((i) => <div key={i} className="h-72 rounded-xl bg-white shadow-sm animate-pulse" />)}</div>
+        <SkeletonGrid count={4} height="h-72" className="mt-4 grid gap-4 lg:grid-cols-2" label="Loading research summary" />
       ) : filtered.length === 0 ? (
-        <Card className="mt-4 shadow-sm"><CardContent className="py-12 text-center text-sm text-muted-foreground">No events match your filters.</CardContent></Card>
+        <EmptyState
+          className="mt-4"
+          icon={Inbox}
+          title={items.length === 0 ? 'Not enough data is available for this analysis yet.' : 'No events match the current filters.'}
+          description={items.length === 0
+            ? 'Attendance and estimate data appear here once events have been recorded.'
+            : 'Try a different event, location or date range.'}
+          action={items.length === 0
+            ? undefined
+            : <Button variant="outline" onClick={clearFilters}><FilterX className="mr-2 h-4 w-4" aria-hidden="true" />Clear Filters</Button>}
+        />
       ) : (
         <>
           <Card className="mt-4 shadow-sm">
             <CardContent className="p-0">
-              <div className="overflow-x-auto">
+              {/* Narrow screens: the same figures as compact rows, so nothing is
+                  hidden and no horizontal scrolling is needed. */}
+              <ul className="divide-y md:hidden">
+                {filtered.map((r) => (
+                  <li key={r.event_id} className="p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="min-w-0 break-words font-medium">{r.title}</p>
+                      <span className="shrink-0 text-xs text-muted-foreground">{r.event_date || 'Unknown'}</span>
+                    </div>
+                    <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
+                      <div><dt className="text-xs text-muted-foreground">Estimated</dt><dd>{mask(r.estimated_attendance)}</dd></div>
+                      <div><dt className="text-xs text-muted-foreground">Actual</dt><dd>{mask(r.actual_attendance)}</dd></div>
+                      <div><dt className="text-xs text-muted-foreground">Capacity use</dt><dd>{r.capacity_utilisation != null ? `${r.capacity_utilisation}%` : 'Unknown'}</dd></div>
+                      <div><dt className="text-xs text-muted-foreground">Reporting</dt><dd>{r.reporting_completeness != null ? `${r.reporting_completeness}%` : 'No overdue tasks'}</dd></div>
+                    </dl>
+                  </li>
+                ))}
+              </ul>
+              <div className="hidden overflow-x-auto md:block">
                 <table className="w-full text-sm">
                   <caption className="px-5 py-3 text-left text-xs text-muted-foreground">Per-event aggregate: estimated and actual attendance, capacity utilisation and reporting completeness. Small counts are suppressed.</caption>
                   <thead>

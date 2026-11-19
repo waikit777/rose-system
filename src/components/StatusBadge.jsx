@@ -44,7 +44,7 @@ export default function StatusBadge({ status }) {
   const Icon = s.icon;
   return (
     <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${s.className}`}>
-      <Icon className="h-3 w-3" />
+      <Icon className="h-3 w-3" aria-hidden="true" />
       {s.label}
     </span>
   );

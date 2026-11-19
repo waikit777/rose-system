@@ -11,8 +11,12 @@ import TaskForm from '@/components/tasks/TaskForm';
 import { userDisplayName } from '@/lib/userName';
 import { useToast } from '@/components/ui/use-toast';
 import { friendlyError } from '@/lib/formErrors';
+import { isPermissionError } from '@/lib/loadErrors';
 import ConfirmDialog from '@/components/ConfirmDialog';
-import { Plus, Pencil, Trash2, ClipboardList, CalendarDays, User, Radio, FileText, Inbox } from 'lucide-react';
+import EmptyState from '@/components/EmptyState';
+import ErrorState from '@/components/ErrorState';
+import SkeletonGrid from '@/components/SkeletonGrid';
+import { Plus, Pencil, Trash2, ClipboardList, CalendarDays, User, Radio, FileText, Inbox, FilterX } from 'lucide-react';
 
 const FILTER_STATUSES = [
   { value: 'all', label: 'All statuses' },
@@ -32,6 +36,7 @@ export default function OutreachTasks() {
   const [assignees, setAssignees] = useState([]);
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [open, setOpen] = useState(false);
   const [editTask, setEditTask] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -40,21 +45,28 @@ export default function OutreachTasks() {
 
   const load = async () => {
     setLoading(true);
-    const [taskRes, eventRes, reportRes] = await Promise.all([
-      base44.functions.invoke('supabaseData', { entity: 'outreach_task', action: 'list' }),
-      base44.functions.invoke('supabaseData', { entity: 'event', action: 'list' }),
-      base44.functions.invoke('supabaseData', { entity: 'outreach_report', action: 'list' }),
-    ]);
-    setItems(taskRes.data?.items || []);
-    setEvents(eventRes.data?.items || []);
-    setReports(reportRes.data?.items || []);
-    if (isCoordinator) {
-      try {
-        const res = await base44.functions.invoke('listAssignees', {});
-        setAssignees(res.data?.assignees || []);
-      } catch { setAssignees([]); }
+    setError(null);
+    try {
+      const [taskRes, eventRes, reportRes] = await Promise.all([
+        base44.functions.invoke('supabaseData', { entity: 'outreach_task', action: 'list' }),
+        base44.functions.invoke('supabaseData', { entity: 'event', action: 'list' }),
+        base44.functions.invoke('supabaseData', { entity: 'outreach_report', action: 'list' }),
+      ]);
+      setItems(taskRes.data?.items || []);
+      setEvents(eventRes.data?.items || []);
+      setReports(reportRes.data?.items || []);
+      if (isCoordinator) {
+        try {
+          const res = await base44.functions.invoke('listAssignees', {});
+          setAssignees(res.data?.assignees || []);
+        } catch { setAssignees([]); }
+      }
+    } catch (e) {
+      setError(e);
+      setItems([]);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
   useEffect(() => { load(); }, []);
 
@@ -81,6 +93,9 @@ export default function OutreachTasks() {
     if (filters.status !== 'all' && taskStatus(t) !== filters.status) return false;
     return true;
   });
+
+  const hasFilters = filters.event !== 'all' || filters.status !== 'all' || filters.leader !== 'all';
+  const clearFilters = () => setFilters({ event: 'all', leader: 'all', status: 'all' });
 
   const openNew = () => { setEditTask(null); setOpen(true); };
   const openEdit = (t) => { setEditTask(t); setOpen(true); };
@@ -117,6 +132,22 @@ export default function OutreachTasks() {
     }
   };
 
+  if (error) {
+    return (
+      <PageShell
+        title={isCoordinator ? 'Outreach Tasks' : 'My Outreach Tasks'}
+        description={isCoordinator ? 'Assign outreach tasks to community leaders and track progress.' : 'Tasks assigned to you by coordinators.'}
+      >
+        <ErrorState
+          permission={isPermissionError(error)}
+          title={isPermissionError(error) ? 'You do not have permission to view this information.' : "We couldn't load the outreach tasks."}
+          description={isPermissionError(error) ? 'Ask a coordinator if you need access to these tasks.' : 'Please check your connection and try again.'}
+          onRetry={load}
+        />
+      </PageShell>
+    );
+  }
+
   return (
     <PageShell
       title={isCoordinator ? 'Outreach Tasks' : 'My Outreach Tasks'}
@@ -125,7 +156,7 @@ export default function OutreachTasks() {
     >
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Select value={filters.event} onValueChange={(v) => setFilters((f) => ({ ...f, event: v }))}>
-          <SelectTrigger><SelectValue placeholder="All events" /></SelectTrigger>
+          <SelectTrigger aria-label="Filter tasks by event"><SelectValue placeholder="All events" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All events</SelectItem>
             {events.map((e) => <SelectItem key={e.id} value={e.id}>{e.title}</SelectItem>)}
@@ -133,7 +164,7 @@ export default function OutreachTasks() {
         </Select>
         {isCoordinator && (
           <Select value={filters.leader} onValueChange={(v) => setFilters((f) => ({ ...f, leader: v }))}>
-            <SelectTrigger><SelectValue placeholder="All leaders" /></SelectTrigger>
+            <SelectTrigger aria-label="Filter tasks by community leader"><SelectValue placeholder="All leaders" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All leaders</SelectItem>
               {assignees.map((a) => <SelectItem key={a.id} value={a.id}>{userDisplayName(a)}</SelectItem>)}
@@ -141,28 +172,26 @@ export default function OutreachTasks() {
           </Select>
         )}
         <Select value={filters.status} onValueChange={(v) => setFilters((f) => ({ ...f, status: v }))}>
-          <SelectTrigger><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filter tasks by status"><SelectValue /></SelectTrigger>
           <SelectContent>{FILTER_STATUSES.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}</SelectContent>
         </Select>
       </div>
 
       {loading ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {[0, 1, 2, 3].map((i) => <div key={i} className="h-40 rounded-xl bg-white shadow-sm animate-pulse" />)}
-        </div>
+        <SkeletonGrid count={4} height="h-40" label="Loading outreach tasks" />
       ) : filtered.length === 0 ? (
-        <Card className="shadow-sm">
-          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-rose-600"><Inbox className="h-6 w-6" /></div>
-            <h3 className="mt-4 font-medium">No tasks found</h3>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {items.length === 0 ? (isCoordinator ? 'Assign a task to get started.' : 'No tasks assigned to you yet.') : 'Try adjusting your filters.'}
-            </p>
-            {isCoordinator && items.length === 0 && (
-              <Button onClick={openNew} className="mt-4 bg-rose-600 hover:bg-rose-700"><Plus className="h-4 w-4 mr-2" />Assign Outreach Task</Button>
-            )}
-          </CardContent>
-        </Card>
+        <EmptyState
+          icon={Inbox}
+          title={items.length === 0
+            ? (isCoordinator ? 'No outreach tasks yet.' : 'No outreach tasks assigned.')
+            : 'No outreach tasks match the current filters.'}
+          description={items.length === 0
+            ? (isCoordinator ? 'Assign a task to a community leader to get started.' : 'A coordinator will assign outreach tasks to you.')
+            : 'Try a different event, community leader or status.'}
+          action={items.length === 0
+            ? (isCoordinator && <Button onClick={openNew} className="bg-rose-600 hover:bg-rose-700"><Plus className="mr-2 h-4 w-4" aria-hidden="true" />Assign Outreach Task</Button>)
+            : (hasFilters && <Button variant="outline" onClick={clearFilters}><FilterX className="mr-2 h-4 w-4" aria-hidden="true" />Clear Filters</Button>)}
+        />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {filtered.map((t) => (
@@ -186,12 +215,12 @@ export default function OutreachTasks() {
                   {isCoordinator && (
                     <Button
                       variant="ghost"
-                      size="sm"
+                      size="icon"
                       className="text-rose-600 hover:text-rose-700"
                       aria-label={`Delete task ${t.title}`}
                       onClick={() => setDeleteTarget(t)}
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </Button>
                   )}
                 </div>
