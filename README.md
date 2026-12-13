@@ -40,6 +40,16 @@ The platform combines event management, outreach reporting, community interest t
 
 ---
 
+## 🧭 Challenge and Development Route (KV6014 Item e)
+
+**Challenge:** Community organisations must balance uncertain outreach-generated demand with limited event capacity. Over-promotion risks unmet demand; under-promotion wastes resources.
+
+**Team 1's development route:** (1) establish the epic, users and acceptance criteria; (2) compare Eventbrite, Cvent, KoboToolbox, ODK and CommCare; (3) design Community Leader reporting, Coordinator dashboards and privacy controls; (4) implement event, outreach, interest, estimates, decisions and attendance workflows using an Agile-inspired staged approach; (5) extend Resident registration, waiting-list promotion, email and QR features; and (6) review role-specific behaviour, production evidence and remaining limitations.
+
+The four project logs document this progression. A separate **ROSE Challenge and Development Route** report and the completed demonstration video are supplied privately through Blackboard.
+
+---
+
 # ✨ Key Features
 
 | Area | Capability |
@@ -855,7 +865,7 @@ It is intended for:
 - architecture review
 - implementation review
 
-The public repository does **not** provide access to the production backend or live database.
+This public repository includes frontend and Base44 backend-function **source code**, but does **not** provide production workspace access, hosted functions deployment, Supabase credentials or direct access to the live database.
 
 ---
 
@@ -896,7 +906,7 @@ The frontend is normally available at:
 http://localhost:5173
 ```
 
-This starts the frontend only.
+This starts the frontend development server. Backend-dependent functionality requires an authorised Base44 app link and separately configured hosted services. A standalone clone does not recreate production authentication, functions or database.
 
 The public repository does not contain:
 
@@ -916,6 +926,8 @@ Therefore, backend-dependent functionality may not operate in a standalone publi
 ```bash
 npm run build
 ```
+
+Building the frontend does not deploy Base44 functions or recreate Supabase schema, RLS, RPC procedures or records.
 
 The generated frontend build is stored in:
 
@@ -1029,57 +1041,29 @@ Security rules:
 
 ## Functional Testing
 
-Testing covers:
-
-- event creation and editing
-- capacity validation
-- outreach task assignment
-- outreach report submission
-- interest tracking
-- event registration
-- event waiting list
-- FIFO waiting-list promotion
-- cancellation and automatic promotion
-- promotion email notification
-- capacity-increase promotion
-- QR check-in
-- waiting-list check-in rejection
-- manual check-in
-- walk-ins
-- attendance calculations
-- AI estimates
-- coordinator decisions
-- user-role management
+These are functional review areas, **not** a claim that every operation was independently verified in production: event setup and validation; outreach tasks/reports; interest tracking; registration and waiting lists; QR/manual check-in; walk-ins; attendance summaries; forecasting; decisions; and user-role management.
 
 ---
 
-## ⚙️ Concurrency Testing
+## ✅ Confirmed Production Evidence — Resident Waiting-List Promotion
 
-Waiting-list testing includes simultaneous operations.
+On **23 November 2026**, the **Sports health education** event had **5/5 registrations**, capacity **5** and **0 remaining places**. **Resident6** joined the waiting list at **position #1**. When one confirmed Resident cancelled, Resident6 was automatically promoted to **Registered** while the event remained at **5/5**. The promoted Resident received a confirmation email and gained **Show Check-in QR** access.
 
-Examples verified include:
+**Result:** The controlled one-waiter promotion scenario passed and is explained in the completed demonstration video.
 
-```text
-6 simultaneous registrations
-2 remaining places
-→ exactly 2 confirmed
-→ remaining requests treated as full/waiting
-```
+**Scope:** This does not prove multi-waiter FIFO ordering, concurrent registration/cancellation load behaviour or physical camera QR scanning.
 
-and:
+---
 
-```text
-2 simultaneous cancellations
-→ exactly 2 FIFO promotions
-```
+## ⚙️ Concurrency Testing Scope
 
-Confirmed registration capacity is never allowed to exceed event capacity.
+The source implements server-side capacity and transactional registration controls. The documented production scenario above is **not** a concurrency stress test. Claims about multiple simultaneous registrations, cancellations and promotions require separately recorded results.
 
 ---
 
 ## 🎨 Usability Testing
 
-UX evaluation includes:
+UX evaluation topics include (coverage varies):
 
 - navigation
 - role-oriented information architecture
@@ -1098,7 +1082,7 @@ UX evaluation includes:
 
 ## ♿ Accessibility Testing
 
-Accessibility checks include:
+Accessibility review topics include (not a complete accessibility audit):
 
 - keyboard-only navigation
 - visible focus states
@@ -1115,7 +1099,7 @@ Accessibility checks include:
 
 ## 🔐 Security Testing
 
-Security testing includes:
+Security review topics include (not a claim that every adversarial test was performed):
 
 - unauthenticated requests
 - server-side role enforcement
@@ -1218,70 +1202,25 @@ rose-system/
 
 # 📌 Project Status
 
-**Current Status: Core prototype functionality implemented and undergoing final regression / assessment preparation**
+**December 2026 submission preparation:** Core ROSE functionality is available on the hosted production system. The **group demonstration video has been completed**.
 
-## ✅ Completed
+## Implemented or Documented Features — Verification Varies
 
-- Event management
-- Event images
-- Outreach task assignment
-- Outreach reporting
-- Interest tracking
-- Demand monitoring
-- AI attendance estimates
-- Explainable AI output
-- Coordinator decisions
-- Resident registration
-- Event waiting list
-- FIFO automatic promotion
-- Transactional capacity enforcement
-- Capacity-increase promotion
-- Promotion email notification
-- QR attendance check-in
-- Manual check-in
-- Walk-in handling
-- Attendance summary
-- Management Overview
-- Needs Attention monitoring
-- Recent Activity
-- Research Summary
-- User profile management
-- User Management search/filter/pagination
-- Role-based access control
-- Server-side role-shaped Dashboard responses
-- Role-oriented navigation
-- Breadcrumbs
-- Form validation/error prevention
-- Unsaved-change protection
-- Responsive mobile layouts
-- Accessibility improvements
-- Empty/loading/error states
-- Dashboard data-integrity hardening
-- Safe error disclosure
-- XSS review
-- Custom production domain
-- Custom application sending address
+Project source and application cover events, outreach, reports, interest and demand, AI-supported estimates, decisions, Resident registration, waiting lists and email, QR and manual attendance, dashboards, research, account/role management, responsive UX and security controls. **Feature presence is not a claim of exhaustive end-to-end testing.**
 
----
+## Verified Evidence and Remaining Work
 
-## 🔧 Finalisation Work
+The controlled **23 November 2026** one-waiter automatic-promotion workflow passed. Other historical tests, read-only interface observations, and planned QA are labelled separately. Further verification includes concurrent-user cases, physical QR scanning, metric reconciliation between dashboard/attendance/research views, Researcher filters, accessibility, and security regression tests.
 
-Current finalisation work focuses on:
-
-- final regression testing
-- role-based acceptance testing
-- production smoke testing
-- mobile verification
-- security review completion
-- demo data preparation
-- coursework documentation
-- final demonstration preparation
+The completed video and assessment evidence are included in the private Blackboard submission.
 
 ---
 
 # 👨‍🏫 Assessment Access
 
-Authorised university assessors receive separately:
+University assessors receive system demo credentials **privately via Blackboard**, not through this public README. Hosting, API and database secrets are never included.
+
+Assessment access information is supplied separately:
 
 ```text
 Live Application URL
