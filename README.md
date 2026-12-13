@@ -40,7 +40,7 @@ The platform combines event management, outreach reporting, community interest t
 
 ---
 
-## 🧭 Challenge and Development Route (KV6014 Item e)
+## 🧭 Challenge and Development Route
 
 **Challenge:** Community organisations must balance uncertain outreach-generated demand with limited event capacity. Over-promotion risks unmet demand; under-promotion wastes resources.
 
